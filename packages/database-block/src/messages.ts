@@ -173,6 +173,8 @@ export interface DatabaseMessages {
   openNewRow: string
   urlFrom: string
   typedUrl: string
+  /** Shown under a URL step whose text can't be opened (it is saved empty). */
+  urlInvalid: string
   confirmMessage: string
   confirmDefault: string
   emptyValue: string
@@ -703,6 +705,7 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     openNewRow: 'Open the new page',
     urlFrom: 'Open',
     typedUrl: 'A link',
+    urlInvalid: 'Only http, https, mailto and tel links can be opened: this step is left empty.',
     confirmMessage: 'Message',
     confirmDefault: 'Are you sure?',
     emptyValue: 'Empty',
@@ -1066,6 +1069,7 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     openNewRow: 'Mở trang mới',
     urlFrom: 'Mở',
     typedUrl: 'Một liên kết',
+    urlInvalid: 'Chỉ mở được liên kết http, https, mailto và tel: bước này để trống.',
     confirmMessage: 'Lời nhắn',
     confirmDefault: 'Bạn có chắc không?',
     emptyValue: 'Để trống',
@@ -1429,6 +1433,7 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     openNewRow: '打开新页面',
     urlFrom: '打开',
     typedUrl: '一个链接',
+    urlInvalid: '只能打开 http、https、mailto 和 tel 链接：此步骤保持为空。',
     confirmMessage: '提示信息',
     confirmDefault: '确定吗？',
     emptyValue: '空',

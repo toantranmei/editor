@@ -590,6 +590,36 @@ describe('button property', () => {
     ] } })
   })
 
+  it('does not save a typed URL the server would refuse: it is emptied, with a hint', async () => {
+    const { source, wrapper } = await setup(20)
+    await wrapper.find('.me-db-add-col').trigger('click')
+    await settle()
+    popover().querySelector<HTMLElement>('[data-type="button"]')!.click()
+    await settle()
+    await editProperty(wrapper, source, source.props.value.at(-1)!.id)
+    const add = popover().querySelector<HTMLSelectElement>('[data-action-add]')!
+    add.value = 'open_url'
+    add.dispatchEvent(new Event('change'))
+    await settle()
+    const url = () => popover().querySelector<HTMLInputElement>('[data-action-url]')!
+    url().value = 'ftp://files.example'
+    url().dispatchEvent(new Event('change'))
+    await settle()
+    expect(popover().querySelector('[data-action-url-error]')).not.toBeNull()
+    // a good one clears the hint
+    url().value = 'example.com'
+    url().dispatchEvent(new Event('change'))
+    await settle()
+    expect(popover().querySelector('[data-action-url-error]')).toBeNull()
+    url().value = 'localhost:3000/x'
+    url().dispatchEvent(new Event('change'))
+    await settle()
+    expect(popover().querySelector('[data-action-url-error]')).not.toBeNull()
+    popover().querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'))
+    await settle()
+    expect(source.props.value.at(-1)!.config!.actions).toMatchObject([{ type: 'open_url', url: '' }])
+  })
+
   it('reads steps saved before the shared schema (set_values, add_row without a database) and saves them in it', async () => {
     const { source, wrapper } = await setup(20)
     source.upsertProp({ id: 'old', name: 'Old', type: 'button', position: 'a06', config: { actions: [

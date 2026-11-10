@@ -1,7 +1,7 @@
 import { computed, type ComputedRef, inject, type InjectionKey, reactive, type Ref, ref, shallowReactive, watch } from 'vue'
 import type { DatabaseMessages } from './messages'
 import type { Automation, DatabaseBlockOptions, DatabaseSource, FilterGroup, OpenMode, Prop, Row, RowQuery, RowTemplate, Sort, View, ViewConfig, ViewDraft } from './types'
-import { type ActionEnv, runActions, runActionsNow, triggered, type TriggerEvent } from './actions'
+import { type ActionEnv, runActions, runActionsNow, stepsForSave, triggered, type TriggerEvent } from './actions'
 import { colorsOf, type RowColors } from './colors'
 import { localDraftStore } from './drafts'
 import { withHistory } from './history'
@@ -119,7 +119,7 @@ export function createContext(input: {
 }): DbContext {
   // Every write through the block can be undone (⌘Z) / redone (⌘⇧Z).
   // Every call reaches the host with plain data: a host may post it to a worker, where a Vue proxy can't be cloned.
-  const history = withHistory(plainArgs(input.source))
+  const history = withHistory(stepsForSave(plainArgs(input.source), input.databaseId))
   // Automations run right after the write that triggers them, in the same undo step. Their own writes go to the
   // history source directly, so they never trigger automations again; undo / redo replay bypasses both layers.
   const recorded = history.source

@@ -13,6 +13,10 @@ export interface ButtonActionValue { prop: string, value?: unknown, dynamic?: 't
  * - `set_props`: sets `values` on the current database row (a button inside a row page); run by the host.
  * - `open_url`: opens `url` in a new tab; run by the editor.
  * - `open_page`: opens page `page_id`; run by the host.
+ *
+ * These are the block's steps. A database's button property (`@toantranmei/database-block`) shares the schema and
+ * adds `show_confirm {message?}`, `open_url.prop` and `add_row.open`; the block ignores those (`validButtonActions`
+ * drops a step it doesn't know) and has no use for `insert_blocks` / `open_page` outside a page.
  */
 export type ButtonAction =
   | { id?: string, type: 'insert_blocks', blocks: JSONContent[], position?: 'above' | 'below' }

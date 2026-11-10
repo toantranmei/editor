@@ -4,7 +4,7 @@
  * URL, show a confirmation. Shared by the property editor (`kind: 'button'`) and the automations panel.
  */
 import { Plus, Trash2, X } from '@lucide/vue'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { actionWritable, AUTOMATION_ACTIONS, BUTTON_ACTIONS, newAction, normalizeActions, safeUrl } from '../actions'
 import { useDb } from '../context'
 import type { ActionValue, DbAction, DbActionType } from '../types'
@@ -40,8 +40,17 @@ function setValueProp(a: WithValues, i: number, id: string) {
   const p = propOf(id)
   if (p) setValue(a, i, { prop: id, value: p.type === 'checkbox' ? true : null })
 }
-/** A typed URL with its scheme (`example.com` is `https://example.com`); one that can't be opened is kept as typed. */
-const urlOf = (raw: string) => safeUrl(raw) ?? raw.trim()
+/** Steps whose typed URL can't be opened: they are saved empty (the server refuses the whole property otherwise). */
+const badUrl = ref(new Set<string>())
+/** A typed URL with its scheme (`example.com` is `https://example.com`); one that can't be opened is `''`. */
+function setUrl(a: DbAction, raw: string) {
+  const url = safeUrl(raw) ?? ''
+  const bad = new Set(badUrl.value)
+  if (raw.trim() && !url) bad.add(a.id)
+  else bad.delete(a.id)
+  badUrl.value = bad
+  patch(a.id, { url })
+}
 const val = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).value
 </script>
 
@@ -79,7 +88,8 @@ const val = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).val
             <option v-for="p in urlProps" :key="p.id" :value="p.id">{{ p.name }}</option>
           </select>
         </label>
-        <input v-if="!a.prop" class="me-input" :value="a.url ?? ''" placeholder="https://" :aria-label="m.typedUrl" data-action-url @change="patch(a.id, { url: urlOf(val($event)) })">
+        <input v-if="!a.prop" class="me-input" :value="a.url ?? ''" placeholder="https://" :aria-label="m.typedUrl" data-action-url @change="setUrl(a, val($event))">
+        <p v-if="badUrl.has(a.id)" class="me-db-hint" role="alert" data-action-url-error>{{ m.urlInvalid }}</p>
       </template>
       <label v-else-if="a.type === 'show_confirm'" class="me-db-field">
         <span class="me-menu-label">{{ m.confirmMessage }}</span>

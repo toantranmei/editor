@@ -3,7 +3,7 @@
  * list of actions on a row, and matching automation triggers. UI-free; `context.ts` wires it to the write path.
  */
 import { matchCondition } from './match'
-import type { ActionValue, Automation, DbAction, DbActionType, Prop, PropType, Row } from './types'
+import type { ActionValue, Automation, DatabaseSource, DbAction, DbActionType, Prop, PropType, Row } from './types'
 import { isReadOnly, uuidv7 } from './util'
 
 /** Where actions write and what they may ask of the UI. */
@@ -50,6 +50,28 @@ export function normalizeActions(list: readonly DbAction[], databaseId = ''): Db
     if (a.type === 'add_row' && !a.database_id) return { ...a, database_id: databaseId }
     return a
   })
+}
+
+/**
+ * A button property as a host may keep it (Notee's server refuses anything else): the steps of
+ * [`normalizeActions`], every `add_row` in this database, and each typed URL with its scheme (`example.com` is
+ * `https://example.com`) or, when it can't be opened (`ftp:`, `localhost:3000`, `javascript:`), empty. Other
+ * properties, and buttons without steps, are returned as they are.
+ */
+export function normalizeButtonProp(prop: Prop, databaseId: string): Prop {
+  const steps = prop.type === 'button' ? prop.config?.actions : undefined
+  if (!steps) return prop
+  const actions = normalizeActions(steps, databaseId).map((a) => {
+    if (a.type === 'add_row') return { ...a, database_id: databaseId }
+    if (a.type === 'open_url' && !a.prop) return { ...a, url: typeof a.url === 'string' ? (safeUrl(a.url) ?? '') : '' }
+    return a
+  })
+  return { ...prop, config: { ...prop.config, actions } }
+}
+
+/** `source` whose property writes carry [`normalizeButtonProp`]: a rename, a copy or an older cached button is saved right. */
+export function stepsForSave(source: DatabaseSource, databaseId: string): DatabaseSource {
+  return { ...source, upsertProp: prop => source.upsertProp(normalizeButtonProp(prop, databaseId)) }
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
