@@ -297,6 +297,15 @@
   .me-db-value { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--me-database-tag-gap); min-width: 0; max-width: 100%; overflow: hidden; }
   .me-db-value.is-number { justify-content: flex-end; width: 100%; font-variant-numeric: tabular-nums; }
   .me-db-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A formula's styled text (style(), link()): colors come from [data-text-color] / [data-bg-color]. */
+  .me-db-styled { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .me-db-styled[data-bg-color] { padding: 0 var(--me-space-1); border-radius: var(--me-rounded-xs); }
+  .me-db-styled.is-bold { font-weight: var(--me-font-weight-semibold); }
+  .me-db-styled.is-italic { font-style: italic; }
+  .me-db-styled.is-underline { text-decoration-line: underline; }
+  .me-db-styled.is-strike { text-decoration-line: line-through; }
+  .me-db-styled.is-underline.is-strike { text-decoration-line: underline line-through; }
+  .me-db-styled.is-code { font-family: var(--me-font-mono); font-size: var(--me-font-size-sm); }
   .me-db-tag {
     display: inline-flex;
     flex: none;

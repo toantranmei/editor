@@ -336,12 +336,32 @@ export interface View {
 
 // ── 1.7 Source ────────────────────────────────────────────────────────────────
 
+/** A formula's styled text: `b` bold, `i` italic, `u` underline, `s` strikethrough, `c` code, palette colors. */
+export interface StyledText {
+  text: string | null
+  b?: boolean
+  i?: boolean
+  u?: boolean
+  s?: boolean
+  c?: boolean
+  /** Palette name of the text color / background (`red`, `blue` …). */
+  color?: string
+  background?: string
+  /** Opened only when it is an `http(s):` or `mailto:` URL. */
+  link?: string | null
+}
+
 export interface Row {
   id: string
   position: string
   values: Record<string, unknown>
   /** formula / rollup / created_* / unique_id results. */
   computed?: Record<string, unknown>
+  /**
+   * Formulas whose value is styled text (Notion's `style()`, `link()`), by prop id: the text and its styles, drawn in
+   * the cell (`computed` keeps the plain text, which sorts, filters and copies use).
+   */
+  styled?: Record<string, StyledText>
   /** The row page's icon (an emoji, or an image URL), shown before the title when the view's `show_page_icon` is on. */
   icon?: string | null
 }

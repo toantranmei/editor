@@ -178,4 +178,16 @@ export function pageIcon(view: View | undefined, row: Row | undefined): string |
   return row.icon
 }
 /** An icon given as an image (URL / data URI) rather than an emoji. */
+/** `url` when it is an `http(s):` or `mailto:` URL a link may open, else undefined (`javascript:`, relative, …). */
+export function safeLink(url: unknown): string | undefined {
+  const v = typeof url === 'string' ? url.trim() : ''
+  if (!/^(https?:\/\/|mailto:)/i.test(v)) return undefined
+  try {
+    return new URL(v).protocol.match(/^(https?|mailto):$/) ? v : undefined
+  }
+  catch {
+    return undefined
+  }
+}
+
 export const isImageIcon = (icon: string) => /^(https?:|data:|blob:|\/)/.test(icon)

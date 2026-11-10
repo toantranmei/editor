@@ -158,7 +158,7 @@ function newPost(e: MouseEvent) {
       </button>
       <div v-if="shown.some(p => !isEmptyValue(cellValue(row, p!)))" class="me-db-post-props">
         <template v-for="p in shown" :key="p!.id">
-          <CellValue v-if="!isEmptyValue(cellValue(row, p!))" :prop="p!" :value="cellValue(row, p!)" compact />
+          <CellValue v-if="!isEmptyValue(cellValue(row, p!))" :prop="p!" :value="cellValue(row, p!)" :row="row" compact />
         </template>
       </div>
       <template v-if="withPreview && previews[row.id]">
