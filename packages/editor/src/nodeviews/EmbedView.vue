@@ -2,16 +2,33 @@
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
 import { computed, ref } from 'vue'
 import { useEditable } from '../composables/useEditable'
-import { toEmbedUrl } from '../extensions/embed'
+import { loadBookmarkMeta } from '../extensions/bookmark'
+import { EMBED_SANDBOX, type EmbedOptions, embedHostAllowed, embedKindOf, toEmbedUrl } from '../extensions/embed'
+import { safeUrl } from '../safe-url'
+import BookmarkCard from './BookmarkCard.vue'
 
 const props = defineProps(nodeViewProps)
 const editable = useEditable(props.editor)
 
 const m = computed(() => props.editor.storage.meiConfig.messages.embed)
+const hosts = computed(() => (props.extension.options as EmbedOptions).hosts)
 const link = ref('')
 const error = ref('')
 const resizing = ref(false)
-const safeSrc = computed(() => (props.node.attrs.src ? toEmbedUrl(props.node.attrs.src) : null))
+const kind = computed(() => props.node.attrs.kind ?? 'iframe')
+/** What the block shows: a player / viewer source, an allowed iframe, or (any other host) a bookmark card. */
+const view = computed(() => {
+  const raw = props.node.attrs.src
+  if (!raw) return null
+  if (kind.value === 'video' || kind.value === 'audio' || kind.value === 'pdf') {
+    const src = safeUrl(raw)
+    return src ? { as: kind.value as 'video' | 'audio' | 'pdf', src } : null
+  }
+  const src = toEmbedUrl(raw)
+  if (!src) return null
+  return embedHostAllowed(src, hosts.value) ? { as: 'iframe' as const, src } : { as: 'bookmark' as const, src: raw as string }
+})
+const width = computed(() => (props.node.attrs.width ? `${props.node.attrs.width}px` : undefined))
 
 function submit() {
   const src = toEmbedUrl(link.value)
@@ -19,7 +36,20 @@ function submit() {
     error.value = m.value.invalid
     return
   }
-  props.updateAttributes({ src })
+  const fileKind = embedKindOf(src)
+  if (fileKind !== 'iframe' || embedHostAllowed(src, hosts.value)) {
+    props.updateAttributes({ src, kind: fileKind })
+    return
+  }
+  // Another host: a bookmark card (when the editor has bookmarks), with its preview.
+  const pos = props.getPos()
+  const url = link.value.trim()
+  if (!props.editor.schema.nodes.bookmark || typeof pos !== 'number') {
+    error.value = m.value.notAllowed
+    return
+  }
+  props.editor.chain().insertContentAt({ from: pos, to: pos + props.node.nodeSize }, { type: 'bookmark', attrs: { url } }).run()
+  void loadBookmarkMeta(props.editor, url)
 }
 
 function startResize(e: PointerEvent) {
@@ -41,8 +71,8 @@ function startResize(e: PointerEvent) {
 </script>
 
 <template>
-  <NodeViewWrapper class="me-media" :class="{ 'is-readonly-empty': !editable && !safeSrc }">
-    <form v-if="!safeSrc" class="me-media-empty" contenteditable="false" @submit.prevent="submit">
+  <NodeViewWrapper class="me-media" :class="{ 'is-readonly-empty': !editable && !view }" :data-kind="kind">
+    <form v-if="!view" class="me-media-empty" contenteditable="false" @submit.prevent="submit">
       <div class="me-hint">
         {{ m.hint }}
       </div>
@@ -56,13 +86,19 @@ function startResize(e: PointerEvent) {
         {{ error }}
       </p>
     </form>
-    <div v-else class="me-embed" :class="{ 'is-selected': selected }" contenteditable="false">
+    <BookmarkCard v-else-if="view.as === 'bookmark'" :class="{ 'is-selected': selected }" :url="view.src" />
+    <div v-else-if="view.as === 'video' || view.as === 'audio'" class="me-embed" :class="{ 'is-selected': selected }" :style="{ maxWidth: width }" contenteditable="false">
+      <video v-if="view.as === 'video'" class="me-file-player" :src="view.src" controls preload="metadata" />
+      <audio v-else class="me-file-player" :src="view.src" controls preload="metadata" />
+    </div>
+    <div v-else class="me-embed" :class="{ 'is-selected': selected }" :style="{ maxWidth: width }" contenteditable="false">
       <iframe
-        :src="safeSrc"
+        :src="view.src"
         :height="node.attrs.height"
         class="me-embed-frame"
         allowfullscreen
-        sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
+        :sandbox="EMBED_SANDBOX"
+        referrerpolicy="strict-origin-when-cross-origin"
       />
       <!-- Iframes swallow pointer events; cover them while resizing. -->
       <div v-if="resizing" class="me-embed-overlay" />

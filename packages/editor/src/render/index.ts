@@ -9,6 +9,8 @@
 import type { JSONContent } from '@tiptap/core'
 import { resolveMessages, type LocaleName } from '../locale'
 import { builtinMarks, builtinNodes, collectHeadings, type HeadingEntry } from './nodes'
+import { DEFAULT_EMBED_HOSTS } from '../extensions/embed-url'
+import type { BreadcrumbItem } from '../extensions/breadcrumb'
 import { attr, escapeHtml, safeUrl } from './html'
 import { icon } from './icons'
 import type { JSONMark, KatexLike, MarkRenderer, NodeRenderer, RenderContext, RenderOptions } from './types'
@@ -19,6 +21,8 @@ export type {
 } from './types'
 export { attr, escapeHtml, safeUrl } from './html'
 export { highlightCode } from './highlight'
+export { DEFAULT_EMBED_HOSTS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, toEmbedUrl } from '../extensions/embed-url'
+export { BUTTON_ACTION_TYPES, validButtonActions, type ButtonAction, type ButtonActionType, type ButtonActionValue } from '../extensions/button-actions'
 export { hydrateMermaid, type HydrateMermaidOptions } from './mermaid'
 import { baseTokensCss, LAYER, overridesCss, safePairs } from '../theme/css'
 import { cssVar, declarations, flatten, type TokenTree } from '../theme/define'
@@ -32,6 +36,10 @@ export interface RenderState {
   anchorOf: WeakMap<JSONContent, string>
   katex: KatexLike | null
   htmlOptions: { network: boolean | string[], defaultHeight: number }
+  /** Hosts embeds may frame (the `embed` block's `hosts` option). */
+  embedHosts: readonly string[]
+  /** The page path for breadcrumbs (the `breadcrumb` block's `path` option). */
+  breadcrumb: (() => BreadcrumbItem[]) | null
 }
 
 const BLOCK_COLOR = /^[a-z]+$/
@@ -56,12 +64,16 @@ export function renderHTML(doc: JSONContent | null | undefined, options: RenderO
     Object.assign(marks, b.render?.marks)
   }
   const htmlBlock = blocks.find(b => b.name === 'html')?.options ?? {}
+  const embedBlock = blocks.find(b => b.name === 'embed')?.options ?? {}
+  const breadcrumbBlock = blocks.find(b => b.name === 'breadcrumb')?.options ?? {}
   const { headings, anchorOf } = collectHeadings(doc)
   const state: RenderState = {
     headings,
     anchorOf,
     katex: options.katex ?? null,
     htmlOptions: { network: htmlBlock.network ?? false, defaultHeight: htmlBlock.defaultHeight ?? 400 },
+    embedHosts: Array.isArray(embedBlock.hosts) ? embedBlock.hosts : DEFAULT_EMBED_HOSTS,
+    breadcrumb: typeof breadcrumbBlock.path === 'function' ? breadcrumbBlock.path : null,
   }
 
   const renderInline = (node: JSONContent): string => {

@@ -65,7 +65,23 @@ export interface EditorMessages {
     delete: string
     close: string
   }
-  embed: { hint: string, placeholder: string, submit: string, invalid: string }
+  embed: { hint: string, placeholder: string, submit: string, invalid: string, notAllowed: string }
+  bookmark: { hint: string, placeholder: string, submit: string, invalid: string }
+  breadcrumb: { empty: string, untitled: string }
+  button: {
+    placeholder: string
+    edit: string
+    label: string
+    noActions: string
+    insertContent: string
+    url: string
+    managed: string
+    remove: string
+    addInsert: string
+    addOpenUrl: string
+    done: string
+    types: Record<'insert_blocks' | 'add_row' | 'set_props' | 'open_url' | 'open_page', string>
+  }
   callout: { change: string, icon: string, background: string }
   code: { copy: string, copied: string }
   unknownBlock: string
@@ -155,6 +171,9 @@ export const vi: EditorMessages = {
   togglePlaceholder: 'Toggle',
   groups: { basic: 'Cơ bản', media: 'Media', advanced: 'Nâng cao', layout: 'Bố cục' },
   blocks: {
+    bookmark: { title: 'Bookmark', description: 'Thẻ link có tiêu đề và ảnh.' },
+    breadcrumb: { title: 'Breadcrumb', description: 'Đường dẫn các trang cha.' },
+    button: { title: 'Nút', description: 'Nút chạy hành động: chèn block, mở link...' },
     paragraph: { title: 'Văn bản', description: 'Đoạn văn bản thường.' },
     heading1: { title: 'Tiêu đề 1', description: 'Tiêu đề lớn.' },
     heading2: { title: 'Tiêu đề 2', description: 'Tiêu đề vừa.' },
@@ -243,7 +262,23 @@ export const vi: EditorMessages = {
     delete: 'Xoá',
     close: 'Đóng',
   },
-  embed: { hint: 'Nhúng video hoặc trang web (YouTube, Vimeo, Loom, Figma, Google Maps...)', placeholder: 'Dán link vào đây...', submit: 'Nhúng', invalid: 'Link không hợp lệ (cần http/https).' },
+  embed: { hint: 'Nhúng video hoặc trang web (YouTube, Vimeo, Loom, Figma, Google Maps...)', placeholder: 'Dán link vào đây...', submit: 'Nhúng', invalid: 'Link không hợp lệ (cần http/https).', notAllowed: 'Trang này không nhúng được.' },
+  bookmark: { hint: 'Thẻ link: dán link một trang web', placeholder: 'Dán link vào đây...', submit: 'Tạo bookmark', invalid: 'Link không hợp lệ (cần http/https).' },
+  breadcrumb: { empty: 'Breadcrumb', untitled: 'Không có tiêu đề' },
+  button: {
+    placeholder: 'Nút mới',
+    edit: 'Sửa',
+    label: 'Tên nút',
+    noActions: 'Chưa có hành động.',
+    insertContent: 'Nội dung chèn (mỗi dòng một đoạn)',
+    url: 'https://...',
+    managed: 'Cấu hình trong database',
+    remove: 'Xoá',
+    addInsert: '+ Chèn block',
+    addOpenUrl: '+ Mở link',
+    done: 'Xong',
+    types: { insert_blocks: 'Chèn block', add_row: 'Thêm dòng', set_props: 'Sửa thuộc tính', open_url: 'Mở link', open_page: 'Mở trang' },
+  },
   callout: { change: 'Đổi icon / màu', icon: 'Icon', background: 'Màu nền' },
   code: { copy: 'Copy', copied: 'Đã copy' },
   unknownBlock: 'Block không được hỗ trợ',
@@ -351,6 +386,9 @@ export const en: EditorMessages = {
   togglePlaceholder: 'Toggle',
   groups: { basic: 'Basic blocks', media: 'Media', advanced: 'Advanced', layout: 'Layout' },
   blocks: {
+    bookmark: { title: 'Web bookmark', description: 'A link as a card with its title and image.' },
+    breadcrumb: { title: 'Breadcrumb', description: 'The path of parent pages.' },
+    button: { title: 'Button', description: 'Runs actions: insert blocks, open a link...' },
     paragraph: { title: 'Text', description: 'Plain text.' },
     heading1: { title: 'Heading 1', description: 'Big section heading.' },
     heading2: { title: 'Heading 2', description: 'Medium section heading.' },
@@ -439,7 +477,23 @@ export const en: EditorMessages = {
     delete: 'Delete',
     close: 'Close',
   },
-  embed: { hint: 'Embed a video or web page (YouTube, Vimeo, Loom, Figma, Google Maps...)', placeholder: 'Paste a link...', submit: 'Embed', invalid: 'Invalid link (http/https only).' },
+  embed: { hint: 'Embed a video or web page (YouTube, Vimeo, Loom, Figma, Google Maps...)', placeholder: 'Paste a link...', submit: 'Embed', invalid: 'Invalid link (http/https only).', notAllowed: 'This page cannot be embedded.' },
+  bookmark: { hint: 'Web bookmark: paste a link to a page', placeholder: 'Paste a link...', submit: 'Create bookmark', invalid: 'Invalid link (http/https only).' },
+  breadcrumb: { empty: 'Breadcrumb', untitled: 'Untitled' },
+  button: {
+    placeholder: 'New button',
+    edit: 'Edit',
+    label: 'Button name',
+    noActions: 'No actions yet.',
+    insertContent: 'Content to insert (one paragraph per line)',
+    url: 'https://...',
+    managed: 'Set up in the database',
+    remove: 'Remove',
+    addInsert: '+ Insert blocks',
+    addOpenUrl: '+ Open link',
+    done: 'Done',
+    types: { insert_blocks: 'Insert blocks', add_row: 'Add row', set_props: 'Edit properties', open_url: 'Open link', open_page: 'Open page' },
+  },
   callout: { change: 'Change icon / color', icon: 'Icon', background: 'Background' },
   code: { copy: 'Copy', copied: 'Copied' },
   unknownBlock: 'Unsupported block',
@@ -547,6 +601,9 @@ export const zh: EditorMessages = {
   togglePlaceholder: '折叠列表',
   groups: { basic: '基础块', media: '媒体', advanced: '高级', layout: '布局' },
   blocks: {
+    bookmark: { title: '网页书签', description: '带标题和图片的链接卡片。' },
+    breadcrumb: { title: '面包屑', description: '上级页面的路径。' },
+    button: { title: '按钮', description: '执行操作：插入块、打开链接...' },
     paragraph: { title: '文本', description: '普通文本段落。' },
     heading1: { title: '标题 1', description: '一级标题。' },
     heading2: { title: '标题 2', description: '二级标题。' },
@@ -635,7 +692,23 @@ export const zh: EditorMessages = {
     delete: '删除',
     close: '关闭',
   },
-  embed: { hint: '嵌入视频或网页（YouTube、Vimeo、Loom、Figma、Google 地图...）', placeholder: '粘贴链接...', submit: '嵌入', invalid: '链接无效（仅支持 http/https）。' },
+  embed: { hint: '嵌入视频或网页（YouTube、Vimeo、Loom、Figma、Google 地图...）', placeholder: '粘贴链接...', submit: '嵌入', invalid: '链接无效（仅支持 http/https）。', notAllowed: '此网页无法嵌入。' },
+  bookmark: { hint: '网页书签：粘贴网页链接', placeholder: '粘贴链接...', submit: '创建书签', invalid: '链接无效（仅支持 http/https）。' },
+  breadcrumb: { empty: '面包屑', untitled: '无标题' },
+  button: {
+    placeholder: '新按钮',
+    edit: '编辑',
+    label: '按钮名称',
+    noActions: '还没有操作。',
+    insertContent: '要插入的内容（每行一段）',
+    url: 'https://...',
+    managed: '在数据库中设置',
+    remove: '删除',
+    addInsert: '+ 插入块',
+    addOpenUrl: '+ 打开链接',
+    done: '完成',
+    types: { insert_blocks: '插入块', add_row: '添加行', set_props: '编辑属性', open_url: '打开链接', open_page: '打开页面' },
+  },
   callout: { change: '更改图标 / 颜色', icon: '图标', background: '背景' },
   code: { copy: '复制', copied: '已复制' },
   unknownBlock: '不支持的块',

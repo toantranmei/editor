@@ -46,7 +46,7 @@ const SCROLL_ZONE = 64 // px from the viewport edge that starts auto-scroll
 const SCROLL_SPEED = 18 // max px per frame
 
 /** Blocks that can take children at their end when you drop with an indent. */
-const NESTABLE = ['bulletList', 'orderedList', 'taskList', 'details', 'callout']
+const NESTABLE = ['bulletList', 'orderedList', 'taskList', 'details', 'toggleHeading', 'callout']
 
 export const blockDropKey = new PluginKey('blockDrop')
 

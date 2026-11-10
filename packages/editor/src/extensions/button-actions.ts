@@ -1,0 +1,46 @@
+import type { JSONContent } from '@tiptap/core'
+
+/**
+ * A value an action writes into a database property (as the database block's actions write it): `value` is a cell
+ * value (`null` clears), or `dynamic` is resolved when the action runs (`today`, `now`, `me`).
+ */
+export interface ButtonActionValue { prop: string, value?: unknown, dynamic?: 'today' | 'now' | 'me' }
+
+/**
+ * One step of a `button` block (Notion's button actions). Mirrors `notes_core::schema::ButtonAction` on the server.
+ * - `insert_blocks`: copies `blocks` below (or above) the button; run by the editor.
+ * - `add_row`: a row in database `database_id` with `values`; run by the host (`button.configure({ onAction })`).
+ * - `set_props`: sets `values` on the current database row (a button inside a row page); run by the host.
+ * - `open_url`: opens `url` in a new tab; run by the editor.
+ * - `open_page`: opens page `page_id`; run by the host.
+ */
+export type ButtonAction =
+  | { id?: string, type: 'insert_blocks', blocks: JSONContent[], position?: 'above' | 'below' }
+  | { id?: string, type: 'add_row', database_id: string, values: ButtonActionValue[] }
+  | { id?: string, type: 'set_props', values: ButtonActionValue[] }
+  | { id?: string, type: 'open_url', url: string }
+  | { id?: string, type: 'open_page', page_id: string }
+export type ButtonActionType = ButtonAction['type']
+
+export const BUTTON_ACTION_TYPES: readonly ButtonActionType[] = ['insert_blocks', 'add_row', 'set_props', 'open_url', 'open_page']
+
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const isValues = (value: unknown): value is ButtonActionValue[] =>
+  Array.isArray(value) && value.every(v => isObject(v) && typeof v.prop === 'string')
+
+/** The actions of `value` that have a known type and its required fields; anything else is dropped. */
+export function validButtonActions(value: unknown): ButtonAction[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((a): a is ButtonAction => {
+    if (!isObject(a)) return false
+    switch (a.type) {
+      case 'insert_blocks': return Array.isArray(a.blocks) && a.blocks.every(isObject)
+      case 'add_row': return typeof a.database_id === 'string' && !!a.database_id && (a.values === undefined || isValues(a.values))
+      case 'set_props': return isValues(a.values)
+      // An empty URL is a step being written (it does nothing when run).
+      case 'open_url': return typeof a.url === 'string'
+      case 'open_page': return typeof a.page_id === 'string' && !!a.page_id
+      default: return false
+    }
+  })
+}

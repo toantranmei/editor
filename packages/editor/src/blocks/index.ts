@@ -6,17 +6,17 @@
 import type { BlockDefinition } from '../define-block'
 import { callout, codeBlock, columns, table, toggle, toggleHeading } from './advanced'
 import { bulletList, divider, heading, orderedList, quote, taskList, text } from './basic'
-import { embed, image } from './media'
+import { bookmark, embed, image } from './media'
 
 export { callout, codeBlock, columns, table, toggle, toggleHeading } from './advanced'
 export { bulletList, divider, heading, orderedList, quote, taskList, text } from './basic'
-export { emoji, file, html, math, mention, mermaid, toc } from './extras'
-export { embed, image } from './media'
+export { breadcrumb, button, emoji, file, html, math, mention, mermaid, toc } from './extras'
+export { bookmark, embed, image } from './media'
 
 /** What `<MeiEditor>` loads when `blocks` isn't given. */
 export const defaultBlocks: BlockDefinition[] = [
   heading, bulletList, orderedList, taskList, quote, divider, codeBlock,
-  image, embed, callout, toggle, toggleHeading, table, columns,
+  image, embed, bookmark, callout, toggle, toggleHeading, table, columns,
 ]
 
 export { BLOCK_NAMES, type BlockName } from '../block-names'

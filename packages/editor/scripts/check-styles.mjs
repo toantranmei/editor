@@ -5,9 +5,10 @@
 // Block packages run it on their own sources: `node ../editor/scripts/check-styles.mjs src`.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 // Optional argument: another package's src dir (block packages reuse this check).
-const root = process.argv[2] ? join(process.cwd(), process.argv[2], '/') : new URL('../src/', import.meta.url).pathname
+const root = process.argv[2] ? join(process.cwd(), process.argv[2], '/') : fileURLToPath(new URL('../src/', import.meta.url))
 const RAW_VALUE = /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(|(?<![\w-])\d*\.?\d+(px|rem|em|ms|s|vh|vw)\b/i
 const errors = []
 

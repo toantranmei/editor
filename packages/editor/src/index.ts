@@ -13,7 +13,17 @@ export {
 export { Callout } from './extensions/callout'
 export { Column, Columns } from './extensions/columns'
 export { ImageBlock } from './extensions/image-block'
-export { Embed, toEmbedUrl } from './extensions/embed'
+export {
+  DEFAULT_EMBED_HOSTS, EMBED_SANDBOX, Embed, embedFrameSources, embedHostAllowed, embedKindOf, toEmbedUrl, type EmbedAttrs, type EmbedKind,
+  type EmbedOptions,
+} from './extensions/embed'
+export { Bookmark, bookmarkUrl, loadBookmarkMeta, type BookmarkOptions, type LinkMeta } from './extensions/bookmark'
+export { Breadcrumb, type BreadcrumbItem, type BreadcrumbOptions } from './extensions/breadcrumb'
+export {
+  BUTTON_ACTION_TYPES, Button, runButtonActions, validButtonActions, type ButtonAction, type ButtonActionType, type ButtonActionValue,
+  type ButtonContext, type ButtonOptions,
+} from './extensions/button'
+export { ToggleHeading } from './extensions/toggleHeading'
 export { CodeBlock, lowlight } from './extensions/code-block'
 export { SlashCommand } from './extensions/slash-command'
 

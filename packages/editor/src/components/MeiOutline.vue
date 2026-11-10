@@ -33,7 +33,7 @@ function collect() {
   const list: Entry[] = []
   props.editor.state.doc.forEach((node, offset) => {
     if (node.type.name === 'heading') list.push({ pos: offset, level: node.attrs.level, text: node.textContent })
-    else if (node.type.name === 'details' && node.attrs.level) list.push({ pos: offset, level: node.attrs.level, text: node.firstChild?.textContent ?? '' })
+    else if ((node.type.name === 'details' || node.type.name === 'toggleHeading') && node.attrs.level) list.push({ pos: offset, level: node.attrs.level, text: node.firstChild?.textContent ?? '' })
   })
   entries.value = list
   updateActive()
