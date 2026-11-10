@@ -12,7 +12,7 @@ import { bookmark, breadcrumb, button, defaultBlocks, embed } from '../src/block
 import { text } from '../src/blocks/basic'
 import type { BlockDefinition } from '../src/define-block'
 import { DEFAULT_EMBED_HOSTS, embedFrameSources, embedHostAllowed, embedKindOf } from '../src/extensions/embed-url'
-import { validButtonActions } from '../src/extensions/button-actions'
+import { buttonUrl, validButtonActions } from '../src/extensions/button-actions'
 import { markdownToBlocks } from '../src/extensions/markdown-paste'
 import { renderHTML } from '../src/render'
 
@@ -392,6 +392,16 @@ describe('button', () => {
     area.dispatchEvent(new Event('input'))
     await settle()
     expect(first(editor)).toEqual({ type: 'button', attrs: { label: 'Daily', actions: [{ type: 'insert_blocks', blocks: [p('one'), p('two')] }] } })
+  })
+
+  it('a step opens the URL schemes the server keeps: http(s), mailto and tel', () => {
+    expect(buttonUrl('tel:+84 912 345 678')).toBe('tel:+84 912 345 678')
+    expect(buttonUrl(' mailto:lan@x.vn ')).toBe('mailto:lan@x.vn')
+    expect(buttonUrl('https://x.y/a')).toBe('https://x.y/a')
+    expect(buttonUrl('javascript:alert(1)')).toBeNull()
+    expect(buttonUrl('/notes/x')).toBeNull()
+    expect(buttonUrl('tel:1\n2')).toBeNull()
+    expect(buttonUrl(5)).toBeNull()
   })
 
   it('only known actions with their fields are kept; round-trips through clipboard HTML and Yjs', () => {

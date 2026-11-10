@@ -149,7 +149,9 @@ export function createContext(input: {
   const actionEnv = (write: DatabaseSource): ActionEnv => ({
     props: recorded.props.value,
     setCell: (rowId, propId, value) => write.setCell(rowId, propId, value),
-    createRow: values => write.createRow({ values: initValues(values, undefined) }),
+    // A step's row uses no template (Notion's "Add page" step): the step's values and the properties' defaults only,
+    // never half a template (its cells without its page).
+    createRow: values => write.createRow({ values: initValues(values, false) }),
     currentUserId: recorded.currentUserId?.() ?? null,
   })
   function fire(event: TriggerEvent) {

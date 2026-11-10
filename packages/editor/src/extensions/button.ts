@@ -1,10 +1,9 @@
 import { type Editor, type JSONContent, Node } from '@tiptap/core'
 import { blockNodeView } from '../nodeviews/renderer'
 import ButtonView from '../nodeviews/ButtonView.vue'
-import { safeUrl } from '../safe-url'
-import { type ButtonAction, validButtonActions } from './button-actions'
+import { type ButtonAction, buttonUrl, validButtonActions } from './button-actions'
 
-export { BUTTON_ACTION_TYPES, validButtonActions, type ButtonAction, type ButtonActionType, type ButtonActionValue } from './button-actions'
+export { BUTTON_ACTION_TYPES, buttonUrl, validButtonActions, type ButtonAction, type ButtonActionType, type ButtonActionValue } from './button-actions'
 
 /** Where a button runs: its editor and its position (the button node is at `pos`). */
 export interface ButtonContext { editor: Editor, pos: number }
@@ -55,8 +54,8 @@ export async function runButtonActions(editor: Editor, pos: number, options: But
       continue
     }
     if (action.type === 'open_url') {
-      const url = safeUrl(action.url)
-      if (url && /^(?:https?:|mailto:)/i.test(url)) window.open(url, '_blank', 'noopener,noreferrer')
+      const url = buttonUrl(action.url)
+      if (url) window.open(url, '_blank', 'noopener,noreferrer')
       continue
     }
     await options.onAction?.(action, { editor, pos: at })

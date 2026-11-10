@@ -50,3 +50,15 @@ export function validButtonActions(value: unknown): ButtonAction[] {
     }
   })
 }
+
+/**
+ * The URL an `open_url` step opens: http(s), `mailto:` or `tel:` (the schemes the server keeps, as a database
+ * button opens them); anything else (another scheme, a relative path, a control character) opens nothing.
+ */
+export function buttonUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const url = raw.trim()
+  // eslint-disable-next-line no-control-regex
+  if (!url || /[\u0000-\u001F\u007F]/.test(url)) return null
+  return /^(?:https?|mailto|tel):/i.test(url) ? url : null
+}

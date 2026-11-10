@@ -77,6 +77,22 @@ describe('row templates as records (source.rowTemplates)', () => {
     expect(copyRowBody).toHaveBeenLastCalledWith('tpl-bug', next)
   })
 
+  it('a button\'s or an automation\'s new row uses no template, as Notion\'s "Add page" step', async () => {
+    const { source, db, copyRowBody } = await setup([bug, { ...task, default: true }])
+    const button = { id: 'btn', name: 'Go', type: 'button' as const, position: 'z9', config: { actions: [
+      { id: 'a', type: 'add_row' as const, database_id: 'db1', values: [{ prop: 'name', value: 'Next' }] },
+    ] } }
+    source.upsertProp(button)
+    await settle()
+    const before = new Set(source.all().map(r => r.id))
+    await db.runButton(button, source.all()[0]!)
+    await settle()
+    const made = source.all().filter(r => !before.has(r.id))
+    expect(made.map(r => r.values.name)).toEqual(['Next'])
+    expect(made[0]!.values.priority).toBeUndefined()
+    expect(copyRowBody).not.toHaveBeenCalled()
+  })
+
   it('saves a row as a template (its page copied into the template\'s) and deletes one', async () => {
     const { source, db, copyRowBody } = await setup([task])
     const row = source.all()[0]!
