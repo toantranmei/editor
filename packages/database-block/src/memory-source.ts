@@ -6,7 +6,7 @@
 import { ref } from 'vue'
 import type {
   ChartResult, DatabaseSource, DateValue, FilterCondition, FilterGroup, FilterNode, FormulaCheck, Group, Person,
-  OpenMode, PivotResult, Prop, Row, RowPreview, RowQuery, View, ViewConfig,
+  OpenMode, PivotResult, Prop, Row, RowPreview, RowQuery, RowTemplate, View, ViewConfig,
 } from './types'
 import { byPosition, fold, isEmptyValue, uuidv7 } from './util'
 import { dateMs, DAY, dayMs, matchNode, startOfDay } from './match'
@@ -42,6 +42,11 @@ export interface MemorySourceInit {
   canEditContent?: boolean
   canEditStructure?: boolean
   openRow?: (rowId: string, mode?: OpenMode) => void
+  /**
+   * Row templates as records (`source.rowTemplates`, like a server-backed source); without it templates stay in the
+   * title property's `config.templates`. Template pages are copied with `copyRowBody` (previews only here).
+   */
+  rowTemplates?: RowTemplate[]
 }
 
 export interface MemorySource extends DatabaseSource {
@@ -473,8 +478,27 @@ export function createMemorySource(init: MemorySourceInit): MemorySource {
   const apply = (fn: () => void) => (init.writeDelay ? void setTimeout(fn, init.writeDelay) : fn())
   const record = (method: string, args: unknown[]) => log.push({ method, args })
 
+  const rowTemplates = init.rowTemplates ? ref<RowTemplate[]>(init.rowTemplates) : undefined
+  /** Template pages (previews), by template id: what `copyRowBody` copies from and into. */
+  const templatePreviews = new Map<string, RowPreview>()
+  const templateApi: Partial<DatabaseSource> = rowTemplates
+    ? {
+        rowTemplates,
+        upsertRowTemplate(template) {
+          record('upsertRowTemplate', [template])
+          const list = rowTemplates.value
+          rowTemplates.value = list.some(t => t.id === template.id) ? list.map(t => (t.id === template.id ? template : t)) : [...list, template]
+        },
+        deleteRowTemplate(id) {
+          record('deleteRowTemplate', [id])
+          rowTemplates.value = rowTemplates.value.filter(t => t.id !== id)
+        },
+      }
+    : {}
+
   const source: MemorySource = {
     meta, props, views, version, canEditContent, canEditStructure, log,
+    ...templateApi,
     all: () => rows,
 
     async rows(viewId, w, q) {
@@ -740,9 +764,10 @@ export function createMemorySource(init: MemorySourceInit): MemorySource {
     currentUserId: () => userId,
     async copyRowBody(from, to) {
       record('copyRowBody', [from, to])
-      const p = byId.get(from)?.preview
+      const p = byId.get(from)?.preview ?? templatePreviews.get(from)
       const r = byId.get(to)
       if (p && r) r.preview = { ...p }
+      else if (p && rowTemplates?.value.some(t => t.id === to)) templatePreviews.set(to, { ...p })
       await wait(undefined)
     },
     async people(q) {

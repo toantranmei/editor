@@ -45,7 +45,7 @@ export interface PropConfig {
   fn?: RollupFn
   /** formula */
   expression?: string
-  /** title: row templates of the database. */
+  /** title: row templates of the database (sources without `rowTemplates`). */
   templates?: RowTemplate[]
   /** title: the database's automations (trigger → actions), run by the client that made the triggering write. */
   automations?: Automation[]
@@ -114,18 +114,21 @@ export type FilterGroup = { and: FilterNode[] } | { or: FilterNode[] }
 export type FilterNode = FilterCondition | FilterGroup
 
 /**
- * A row template (New ▾): property values a new row starts with. Kept in the title property's
- * `config.templates` (database-wide, synced with the schema); `default` is used by "New".
- */
-/**
- * A row template. `body_from`: the row whose page content new rows get (`source.copyRowBody`). `repeat`: the host makes
+ * A row template (New ▾): property values a new row starts with; `default` is used by "New". `repeat`: the host makes
  * a row from it every day / week / month from `start` (RFC 3339), as `by` (Notion's "Duplicate every…").
+ *
+ * Where it lives: with a source that has `rowTemplates`, each template is its own record (`upsertRowTemplate` /
+ * `deleteRowTemplate`, ordered by `position`) and its page content is the page with the template's id
+ * (`source.copyRowBody(template.id, row)`). Otherwise the list is kept in the title property's `config.templates` and
+ * `body_from` names the row whose page content new rows get.
  */
 export interface RowTemplate {
   id: string
   name: string
   values: Record<string, unknown>
   default?: boolean
+  /** Sources with `rowTemplates`: place in the list (fractional key, as rows). */
+  position?: string
   body_from?: string
   repeat?: { every: TemplateRepeat, start: string, by?: string }
 }
@@ -428,8 +431,20 @@ export interface DatabaseSource {
   propsOf?: (databaseId: string) => Promise<Prop[]>
   /** Share form: turns the public link of a form view on or off; resolves to its URL (absent: no sharing). */
   formLink?: (viewId: string, enabled: boolean) => Promise<{ url: string, enabled: boolean }>
-  /** Template page content: copy row `from`'s page into the new (empty) row `to`. */
+  /**
+   * Template page content: copy the page of `from` into the new (empty) `to`. With `rowTemplates`, either may be a
+   * template id (a row made from a template; "Save as template" copies a row's page into the new template).
+   */
   copyRowBody?: (from: string, to: string) => Promise<void>
+  /**
+   * The database's row templates as separate records (last-write-wins each, synced like rows): when present the block
+   * reads and writes templates here instead of the title property's `config.templates`.
+   */
+  rowTemplates?: Ref<RowTemplate[]>
+  /** Creates or replaces one row template (with `rowTemplates`). */
+  upsertRowTemplate?: (template: RowTemplate) => void
+  /** Deletes one row template (with `rowTemplates`); rows made from it keep what they got. */
+  deleteRowTemplate?: (id: string) => void
   /** Checks a formula while it is typed in the property editor. */
   validateFormula?: (expression: string) => Promise<FormulaCheck> | FormulaCheck
   /**

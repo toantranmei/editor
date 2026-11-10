@@ -7,7 +7,7 @@ import { localDraftStore } from './drafts'
 import { withHistory } from './history'
 import { normalizeFilter } from './filters'
 import type { ValueContext } from './values'
-import { byPosition, plainArgs, visibleProps } from './util'
+import { byPosition, plainArgs, positionAfter, READ_ONLY_TYPES, uuidv7, visibleProps } from './util'
 
 /** Everything the views of one database share (provided by `DatabaseView`). */
 export interface DbContext {
@@ -52,9 +52,15 @@ export interface DbContext {
    * values (`template`: a template id, or `false` for none — pasted rows) for values not given.
    */
   createRow: (init?: { values?: Record<string, unknown>, after?: string | null }, opts?: { template?: string | false }) => string
-  /** Row templates (title property's `config.templates`). */
+  /** Row templates: `source.rowTemplates` (by position) when the source has them, else the title's `config.templates`. */
   templates: ComputedRef<RowTemplate[]>
+  /** Saves the whole list: with `rowTemplates`, one upsert per new or changed template and a delete per removed one. */
   saveTemplates: (list: RowTemplate[]) => void
+  /**
+   * "Save as template": a new template with `values` named `name`, whose page content is `rowId`'s. Returns its id
+   * (undefined when the caller may not change templates).
+   */
+  saveRowAsTemplate: (rowId: string, name: string, values: Record<string, unknown>) => string | undefined
   /** Database automations (title property's `config.automations`), run after this client's own writes. */
   automations: ComputedRef<Automation[]>
   saveAutomations: (list: Automation[]) => void
@@ -119,12 +125,21 @@ export function createContext(input: {
   const recorded = history.source
   const titleOf = () => recorded.props.value.find(p => p.type === 'title')
   const automationList = computed<Automation[]>(() => titleOf()?.config?.automations ?? [])
-  /** Values a new row starts with: given ones, then the template's, then property defaults. */
+  /** Templates as records (`source.rowTemplates`) rather than in the title property's config. */
+  const ownTemplates = !!input.source.rowTemplates
+  const templateList = computed<RowTemplate[]>(() => ownTemplates
+    ? [...input.source.rowTemplates!.value].sort((a, b) => byPosition({ position: a.position ?? '' }, { position: b.position ?? '' }))
+    : titleOf()?.config?.templates ?? [])
+  /** The template a new row uses: `template` by id, the default one when undefined, none when false. */
+  const templateFor = (template: string | false | undefined) =>
+    template === false ? undefined : templateList.value.find(t => (template ? t.id === template : t.default))
+  /** Values a new row starts with: given ones, then the template's (cells of live, writable properties), then property defaults. */
   function initValues(values: Record<string, unknown> | undefined, template: string | false | undefined) {
     const all = recorded.props.value
-    const list = all.find(p => p.type === 'title')?.config?.templates ?? []
-    const tpl = template === false ? undefined : list.find(t => (template ? t.id === template : t.default))
-    const out = { ...tpl?.values, ...values }
+    const tpl = templateFor(template)
+    const writable = new Set(all.filter(p => !READ_ONLY_TYPES.has(p.type)).map(p => p.id))
+    const kept = Object.fromEntries(Object.entries(tpl?.values ?? {}).filter(([k]) => writable.has(k)))
+    const out = { ...kept, ...values }
     for (const p of all) {
       const d = p.config?.default_option_id
       if (d && (p.type === 'status' || p.type === 'select') && out[p.id] === undefined && p.config?.options?.some(o => o.id === d)) out[p.id] = d
@@ -377,13 +392,31 @@ export function createContext(input: {
       const values = initValues(init.values, opts.template)
       const id = source.createRow(Object.keys(values).length || init.values ? { ...init, values } : init)
       // The template's page content follows (host side: the new row's page is still empty).
-      const list = props.value.find(p => p.type === 'title')?.config?.templates ?? []
-      const tpl = opts.template === false ? undefined : list.find(t => (opts.template ? t.id === opts.template : t.default))
-      if (tpl?.body_from && tpl.body_from !== id && source.copyRowBody) source.copyRowBody(tpl.body_from, id).catch(report)
+      const tpl = templateFor(opts.template)
+      const from = ownTemplates ? tpl?.id : tpl?.body_from
+      if (from && from !== id && source.copyRowBody) source.copyRowBody(from, id).catch(report)
       return id
     },
-    templates: computed(() => props.value.find(p => p.type === 'title')?.config?.templates ?? []),
+    templates: templateList,
     saveTemplates(list) {
+      if (ownTemplates) {
+        // Templates are structure (the server asks "edit"); unlike properties they still change while locked.
+        if (!(input.editable() && source.canEditStructure.value) || !source.upsertRowTemplate) return
+        const before = new Map(templateList.value.map(t => [t.id, t]))
+        let last = templateList.value.reduce<string | undefined>((m, t) => (t.position && (!m || t.position > m) ? t.position : m), undefined)
+        for (const t of list) {
+          const old = before.get(t.id)
+          let next = t
+          if (!next.position) {
+            last = positionAfter(last)
+            next = { ...next, position: old?.position ?? last }
+          }
+          if (!old || JSON.stringify(old) !== JSON.stringify(next)) source.upsertRowTemplate(next)
+          before.delete(t.id)
+        }
+        for (const id of before.keys()) source.deleteRowTemplate?.(id)
+        return
+      }
       const title = props.value.find(p => p.type === 'title')
       // A prop upsert: refused while locked (as the server does).
       if (!title || !(input.editable() && source.canEditStructure.value) || source.meta.value?.locked) return
@@ -391,6 +424,19 @@ export function createContext(input: {
       if (list.length) config.templates = list
       else delete config.templates
       source.upsertProp({ ...title, config })
+    },
+    saveRowAsTemplate(rowId, name, values) {
+      const id = uuidv7()
+      if (ownTemplates) {
+        if (!(input.editable() && source.canEditStructure.value) || !source.upsertRowTemplate) return undefined
+        ctx.saveTemplates([...templateList.value, { id, name, values }])
+        // The row's page becomes the template's page (the template's own page is still empty).
+        if (source.copyRowBody) source.copyRowBody(rowId, id).catch(report)
+        return id
+      }
+      if (!(input.editable() && source.canEditStructure.value) || source.meta.value?.locked) return undefined
+      ctx.saveTemplates([...templateList.value, { id, name, values, body_from: rowId }])
+      return id
     },
     automations: automationList,
     saveAutomations(list) {
