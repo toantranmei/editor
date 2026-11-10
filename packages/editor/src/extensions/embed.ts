@@ -1,6 +1,7 @@
 import { Node } from '@tiptap/core'
 import { blockNodeView } from '../nodeviews/renderer'
 import EmbedView from '../nodeviews/EmbedView.vue'
+import { safeUrl } from '../safe-url'
 import {
   DEFAULT_EMBED_HOSTS, EMBED_KINDS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, embedKindOf, toEmbedUrl,
   type EmbedKind,
@@ -38,9 +39,9 @@ const size = (value: unknown) => {
 }
 
 /**
- * Video / audio players, a PDF viewer, or a sandboxed iframe (`allow-scripts allow-same-origin allow-popups`) for
- * the allowed hosts (`embed.configure({ hosts })`). Documents of the first version (`{ src, height }`) load as
- * `kind: 'iframe'`.
+ * Video / audio players, or a sandboxed iframe (`allow-scripts allow-same-origin allow-popups`) for the allowed hosts
+ * (`embed.configure({ hosts })`), PDFs included: a PDF of any other host (or of this site) is a bookmark card, since
+ * its frame would run scripts. Documents of the first version (`{ src, height }`) load as `kind: 'iframe'`.
  */
 export const Embed = Node.create<EmbedOptions>({
   name: 'embed',
@@ -53,7 +54,8 @@ export const Embed = Node.create<EmbedOptions>({
   addAttributes() {
     return {
       kind: { default: 'iframe', parseHTML: el => kindOf(el.getAttribute('data-kind')), renderHTML: () => ({}) },
-      src: { default: null, parseHTML: el => el.querySelector('[src]')?.getAttribute('src') || null, renderHTML: () => ({}) },
+      // `a[href]`: the link written for a host that may not be framed (renderHTML)
+      src: { default: null, parseHTML: el => el.querySelector('[src]')?.getAttribute('src') || el.querySelector('a[href]')?.getAttribute('href') || null, renderHTML: () => ({}) },
       fileId: {
         default: null,
         parseHTML: el => el.getAttribute('data-file-id') || null,
@@ -74,10 +76,14 @@ export const Embed = Node.create<EmbedOptions>({
 
   renderHTML({ HTMLAttributes, node }) {
     const kind = kindOf(node.attrs.kind)
-    const src = kind === 'iframe' ? toEmbedUrl(node.attrs.src ?? '') : node.attrs.src
+    const raw = safeUrl(node.attrs.src)
     const outer = { ...HTMLAttributes, 'data-type': 'embed', 'data-kind': kind }
-    if (kind === 'video' || kind === 'audio') return ['div', outer, [kind, { src, controls: 'true' }]]
-    return ['div', outer, ['iframe', { src, height: node.attrs.height, allowfullscreen: 'true', sandbox: EMBED_SANDBOX }]]
+    if (kind === 'video' || kind === 'audio') return raw ? ['div', outer, [kind, { src: raw, controls: 'true' }]] : ['div', outer]
+    // Clipboard HTML goes to other editors and mail clients too: an iframe only for the allowed hosts, else a link.
+    const src = kind === 'iframe' ? toEmbedUrl(raw ?? '') : raw
+    if (src && embedHostAllowed(src, this.options.hosts))
+      return ['div', outer, ['iframe', { src, height: node.attrs.height, allowfullscreen: 'true', sandbox: EMBED_SANDBOX }]]
+    return raw ? ['div', outer, ['a', { href: raw, rel: 'noopener noreferrer nofollow' }, raw]] : ['div', outer]
   },
 
   addCommands() {

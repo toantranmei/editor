@@ -25,6 +25,8 @@ export type ButtonActionType = ButtonAction['type']
 export const BUTTON_ACTION_TYPES: readonly ButtonActionType[] = ['insert_blocks', 'add_row', 'set_props', 'open_url', 'open_page']
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+/** A page or database id: letters, digits, `-` and `_` only, so a host building a path from it stays on that path. */
+const isId = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,128}$/.test(value)
 const isValues = (value: unknown): value is ButtonActionValue[] =>
   Array.isArray(value) && value.every(v => isObject(v) && typeof v.prop === 'string')
 
@@ -35,11 +37,11 @@ export function validButtonActions(value: unknown): ButtonAction[] {
     if (!isObject(a)) return false
     switch (a.type) {
       case 'insert_blocks': return Array.isArray(a.blocks) && a.blocks.every(isObject)
-      case 'add_row': return typeof a.database_id === 'string' && !!a.database_id && (a.values === undefined || isValues(a.values))
+      case 'add_row': return isId(a.database_id) && (a.values === undefined || isValues(a.values))
       case 'set_props': return isValues(a.values)
       // An empty URL is a step being written (it does nothing when run).
       case 'open_url': return typeof a.url === 'string'
-      case 'open_page': return typeof a.page_id === 'string' && !!a.page_id
+      case 'open_page': return isId(a.page_id)
       default: return false
     }
   })

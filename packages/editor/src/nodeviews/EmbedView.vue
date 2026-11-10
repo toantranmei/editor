@@ -16,13 +16,19 @@ const link = ref('')
 const error = ref('')
 const resizing = ref(false)
 const kind = computed(() => props.node.attrs.kind ?? 'iframe')
-/** What the block shows: a player / viewer source, an allowed iframe, or (any other host) a bookmark card. */
+/** What the block shows: a player, an allowed iframe (a PDF too), or (any other host) a bookmark card. A PDF frame runs
+ * with scripts and same-origin like any embed, so it gets the allowlist too (review Important-1). */
 const view = computed(() => {
   const raw = props.node.attrs.src
   if (!raw) return null
-  if (kind.value === 'video' || kind.value === 'audio' || kind.value === 'pdf') {
+  if (kind.value === 'video' || kind.value === 'audio') {
     const src = safeUrl(raw)
-    return src ? { as: kind.value as 'video' | 'audio' | 'pdf', src } : null
+    return src ? { as: kind.value as 'video' | 'audio', src } : null
+  }
+  if (kind.value === 'pdf') {
+    const src = safeUrl(raw)
+    if (!src) return null
+    return embedHostAllowed(src, hosts.value) ? { as: 'iframe' as const, src } : { as: 'bookmark' as const, src }
   }
   const src = toEmbedUrl(raw)
   if (!src) return null
@@ -37,7 +43,8 @@ function submit() {
     return
   }
   const fileKind = embedKindOf(src)
-  if (fileKind !== 'iframe' || embedHostAllowed(src, hosts.value)) {
+  // players need no allowlist; a PDF or a page is framed only on an allowed host
+  if (fileKind === 'video' || fileKind === 'audio' || embedHostAllowed(src, hosts.value)) {
     props.updateAttributes({ src, kind: fileKind })
     return
   }

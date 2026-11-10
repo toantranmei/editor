@@ -258,6 +258,47 @@ describe('embed', () => {
     expect(custom.view.dom.querySelector('iframe')!.getAttribute('src')).toBe('https://intranet.example/app')
   })
 
+  it('a pdf embed frames only an allowed host; any other pdf link is a bookmark card (review Important-1)', async () => {
+    const editor = await mountView(doc(
+      { type: 'embed', attrs: { kind: 'pdf', src: 'https://evil.example/login' } },
+      { type: 'embed', attrs: { kind: 'pdf', src: '//evil.example/x.pdf' } },
+      { type: 'embed', attrs: { kind: 'pdf', src: '/notes/whatever.pdf' } },
+    ))
+    await settle()
+    expect(editor.view.dom.querySelector('iframe')).toBeNull()
+    expect(editor.view.dom.querySelectorAll('a.me-bookmark')).toHaveLength(3)
+
+    const allowed = await mountView(doc({ type: 'embed', attrs: { kind: 'pdf', src: 'https://docs.example/a.pdf' } }), allBlocks([embed.configure({ hosts: ['docs.example'] })]))
+    await settle()
+    expect(allowed.view.dom.querySelector('iframe')!.getAttribute('src')).toBe('https://docs.example/a.pdf')
+
+    // a pasted .pdf link of another host becomes a bookmark, not a framed embed
+    editor.commands.setContent(doc({ type: 'embed' }))
+    await settle()
+    await submitLink(editor, 'https://evil.example/report.pdf')
+    await settle()
+    expect(first(editor)).toEqual({ type: 'bookmark', attrs: { url: 'https://evil.example/report.pdf' } })
+    expect(editor.view.dom.querySelector('iframe')).toBeNull()
+  })
+
+  it('clipboard HTML frames only allowed hosts; others are links (review Minor-1)', () => {
+    const html = (node: JSONContent) => mountEditor({ content: doc(node) }).getHTML()
+    expect(html(EMBED)).toContain('<iframe')
+    for (const node of [
+      { type: 'embed', attrs: { kind: 'iframe', src: 'https://unknown.example/x' } },
+      { type: 'embed', attrs: { kind: 'pdf', src: 'https://evil.example/a.pdf' } },
+      { type: 'embed', attrs: { kind: 'pdf', src: 'javascript:alert(1)' } },
+    ]) {
+      const out = html(node)
+      expect(out, node.attrs.src).not.toContain('<iframe')
+      expect(out).not.toContain('javascript:')
+    }
+    expect(html({ type: 'embed', attrs: { kind: 'iframe', src: 'https://unknown.example/x' } })).toContain('href="https://unknown.example/x"')
+    // the link form reads back as the same embed
+    const [a, b] = htmlRoundTrip(doc({ type: 'embed', attrs: { kind: 'pdf', src: 'https://evil.example/a.pdf' } }))
+    expect(b).toEqual(a)
+  })
+
   it('round-trips through clipboard HTML and Yjs', () => {
     for (const node of [EMBED, { type: 'embed', attrs: { kind: 'video', src: 'https://cdn.example/v.mp4', fileId: 'f1', height: 400 } }]) {
       const [a, b] = htmlRoundTrip(doc(node))
@@ -355,6 +396,11 @@ describe('button', () => {
 
   it('only known actions with their fields are kept; round-trips through clipboard HTML and Yjs', () => {
     expect(validButtonActions([{ type: 'run_script' }, { type: 'add_row' }, { type: 'open_url', url: 'https://x.y' }, null, 'x'])).toEqual([{ type: 'open_url', url: 'https://x.y' }])
+    // ids are ids, not paths (review Minor-2)
+    expect(validButtonActions([
+      { type: 'open_page', page_id: '../admin' }, { type: 'open_page', page_id: 'x?y#z' }, { type: 'add_row', database_id: 'a/b' },
+      { type: 'open_page', page_id: 'p1' }, { type: 'add_row', database_id: '01a1c4f5-5b0c-7997-b970-495521149d28' },
+    ])).toEqual([{ type: 'open_page', page_id: 'p1' }, { type: 'add_row', database_id: '01a1c4f5-5b0c-7997-b970-495521149d28' }])
     const [a, b] = htmlRoundTrip(doc(BUTTON))
     expect(b).toEqual(a)
     expect(a.content![0]).toEqual(BUTTON)
