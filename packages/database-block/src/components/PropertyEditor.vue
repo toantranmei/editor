@@ -99,7 +99,8 @@ watch(() => config.value.expression, (expr) => {
   timer = setTimeout(async () => {
     const mine = ++seq
     try {
-      const res = await db.source.validateFormula!(expr ?? '')
+      // With the property: a host checks the formula as it computes it (its config may change the meaning).
+      const res = await db.source.validateFormula!(expr ?? '', { id: current.value?.id, config: clone({ ...config.value }) })
       if (mine === seq) check.value = res
     }
     catch (error) {

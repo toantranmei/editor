@@ -1119,3 +1119,27 @@ describe('row drag (Notion: pointer, a see-through copy, one line where it lands
     expect(document.body.querySelector('.me-db-popover')).not.toBeNull()
   })
 })
+
+describe('formula check of a property', () => {
+  it('passes the property (id and config) to validateFormula, so a host can check it as it computes', async () => {
+    const init = sampleDatabase(3, { databaseId: 'db1' })
+    const props = init.props.map(p => (p.id === 'cost' ? { ...p, config: { ...p.config, replace_literal: true } } : p))
+    const source = createMemorySource({ ...init, props })
+    const seen: unknown[][] = []
+    const check = source.validateFormula!.bind(source)
+    source.validateFormula = (expression: string, ...rest: unknown[]) => {
+      seen.push([expression, ...rest])
+      return check(expression)
+    }
+    const wrapper = mount({ render: () => h(DatabaseView, { source, databaseId: 'db1', viewId: 'v-table', locale: 'en' }) }, { attachTo: document.body })
+    await settle()
+    await editProperty(wrapper, source, 'cost')
+    await new Promise(r => setTimeout(r, 300))
+    await settle()
+    const last = seen.at(-1) as [string, { id?: string, config?: Record<string, unknown> }]
+    expect(last[0]).toBe('round(prop("Budget") / prop("Estimate"))')
+    expect(last[1]?.id).toBe('cost')
+    expect(last[1]?.config?.replace_literal).toBe(true)
+    wrapper.unmount()
+  })
+})

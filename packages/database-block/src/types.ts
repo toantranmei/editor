@@ -467,8 +467,11 @@ export interface DatabaseSource {
   upsertRowTemplate?: (template: RowTemplate) => void
   /** Deletes one row template (with `rowTemplates`); rows made from it keep what they got. */
   deleteRowTemplate?: (id: string) => void
-  /** Checks a formula while it is typed in the property editor. */
-  validateFormula?: (expression: string) => Promise<FormulaCheck> | FormulaCheck
+  /**
+   * Checks a formula while it is typed in the property editor. `prop`: the property being edited (its id when it
+   * exists, and its config as edited so far, e.g. a host flag that changes how the formula computes).
+   */
+  validateFormula?: (expression: string, prop?: { id?: string, config?: Prop['config'] }) => Promise<FormulaCheck> | FormulaCheck
   /**
    * Rows of the view whose `propId` date range overlaps `[start, end]` (ISO dates, inclusive), for calendar and
    * timeline. Without it those views read the first `rangeLimit` rows of the view and filter them here.
