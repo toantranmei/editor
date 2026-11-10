@@ -171,3 +171,38 @@ describe('older formulas with plain-text replace patterns', () => {
     wrapper.unmount()
   })
 })
+
+describe('formula editor, review round 1', () => {
+  it('an error in another formula it reads names that formula, without marking this expression', async () => {
+    const source = createMemorySource(sampleDatabase(3, { databaseId: 'db1' }))
+    const other = source.props.value.find(p => p.type === 'number')!
+    source.validateFormula = () => ({ ok: false, error: 'Unknown function \'nosuch\'', position: 6, end: 12, code: 'unknown_function', propId: other.id })
+    const wrapper = view(source)
+    await settle()
+    await editProperty(wrapper, source, 'cost')
+    expect(popover().querySelector('[data-formula-error-span]')).toBeNull()
+    expect(popover().querySelector('[role="alert"]')!.textContent).toContain(`in “${other.name}”`)
+    expect(popover().querySelector('[role="alert"]')!.textContent).not.toContain('6–12')
+    wrapper.unmount()
+  })
+
+  it('suggests for words with Vietnamese letters, and never inside a text literal', async () => {
+    const source = createMemorySource(sampleDatabase(3, { databaseId: 'db1' }))
+    const wrapper = view(source)
+    await settle()
+    await editProperty(wrapper, source, 'cost')
+    const type = async (text: string) => {
+      const area = popover().querySelector<HTMLTextAreaElement>('.me-db-formula')!
+      area.value = text
+      area.setSelectionRange(text.length, text.length)
+      area.dispatchEvent(new Event('input'))
+      await settle()
+      return [...popover().querySelectorAll<HTMLElement>('[data-suggest-fn]')].map(el => el.dataset.suggestFn)
+    }
+    // `việc` is one word (no `c…` functions for its last letter).
+    expect(await type('let(việc')).toEqual([])
+    expect(await type('prop("da')).toEqual([])
+    expect(await type('prop("a \\" b") + da')).toEqual(expect.arrayContaining(['dateAdd']))
+    wrapper.unmount()
+  })
+})

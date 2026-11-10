@@ -27,11 +27,15 @@ const fnGroups = computed(() => FORMULA_GROUPS
   .map(group => ({ group, list: FORMULA_FUNCTIONS.filter(f => f.group === group && (!q.value || f.name.toLowerCase().includes(q.value))) }))
   .filter(g => g.list.length))
 
-/** The identifier being typed just before the cursor (after a `.` too: `prop("Due").week|`). */
+/** Inside an open text literal (an odd number of unescaped `"` before the cursor). */
+const inString = (text: string) => (text.match(/(?<!\\)"/g)?.length ?? 0) % 2 === 1
+/** The identifier being typed just before the cursor (after a `.` too: `prop("Due").week|`); words may have any
+ * letters (`việc`), and nothing is suggested inside a text literal. */
 const word = computed(() => {
   const v = props.modelValue ?? ''
   const at = caret.value ?? v.length
-  const match = /[A-Za-z_][A-Za-z0-9_]*$/.exec(v.slice(0, at))
+  if (inString(v.slice(0, at))) return null
+  const match = /[\p{L}_][\p{L}\p{N}\p{M}_]*$/u.exec(v.slice(0, at))
   return match ? { text: match[0], start: at - match[0].length, end: at } : null
 })
 const suggestions = computed(() => (word.value ? suggestFormulaFunctions(word.value.text) : []))
@@ -77,15 +81,24 @@ const typeLabel = computed(() => (props.check?.ok && props.check.type ? m.value.
 /** The error and the part of the expression it is about: [before, the part, after] (a one-character mark at the end
  * when the error points past the text, as an unfinished expression does). */
 const failure = computed(() => (props.check && !props.check.ok ? props.check : null))
+/** The error is in another formula this one reads: its name (its offsets are not this expression's). */
+const otherFormula = computed(() => {
+  const id = failure.value?.propId
+  if (!id || id === props.selfId) return null
+  return db.props.value.find(p => p.id === id)?.name ?? id
+})
 const span = computed(() => {
   const f = failure.value
-  if (!f || f.position === undefined) return null
+  if (!f || f.position === undefined || otherFormula.value) return null
   const v = props.modelValue ?? ''
   const start = Math.max(0, Math.min(f.position, v.length))
   const end = Math.max(start, Math.min(f.end ?? start + 1, v.length))
   return { start, end, parts: [v.slice(0, start), v.slice(start, end) || ' ', v.slice(end)] as const }
 })
-const where = computed(() => (span.value ? m.value.formulaErrorAt.replace('{start}', String(span.value.start)).replace('{end}', String(span.value.end)) : ''))
+const where = computed(() => {
+  if (otherFormula.value) return m.value.formulaErrorIn.replace('{name}', otherFormula.value)
+  return span.value ? m.value.formulaErrorAt.replace('{start}', String(span.value.start)).replace('{end}', String(span.value.end)) : ''
+})
 </script>
 
 <template>
@@ -104,7 +117,7 @@ const where = computed(() => (span.value ? m.value.formulaErrorAt.replace('{star
     />
     <div class="me-db-formula-status">
       <span v-if="checking" class="me-db-hint">{{ m.formulaChecking }}</span>
-      <span v-else-if="failure" class="me-db-error" role="alert">{{ failure.error }}<template v-if="span"> ({{ where }})</template></span>
+      <span v-else-if="failure" class="me-db-error" role="alert">{{ failure.error }}<template v-if="where"> ({{ where }})</template></span>
       <span v-else-if="check?.ok" class="me-db-hint is-ok">{{ m.formulaOk }}</span>
       <span v-if="typeLabel" class="me-db-menu-value" data-formula-type>{{ m.formulaType }}: {{ typeLabel }}</span>
     </div>

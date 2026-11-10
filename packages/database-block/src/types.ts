@@ -404,8 +404,9 @@ export interface RowQuery {
 }
 
 /** Result of the optional `validateFormula`: an error has its message and the part of the expression it is about
- * (`position` … `end`, UTF-16 offsets; the editor highlights it). */
-export type FormulaCheck = { ok: true, type?: 'number' | 'string' | 'boolean' | 'date' } | { ok: false, error: string, position?: number, end?: number, code?: string }
+ * (`position` … `end`, UTF-16 offsets; the editor highlights it). `propId`: the error is in another formula this
+ * one reads (its offsets are in that formula; the editor names it instead of marking this expression). */
+export type FormulaCheck = { ok: true, type?: 'number' | 'string' | 'boolean' | 'date' } | { ok: false, error: string, position?: number, end?: number, code?: string, propId?: string }
 
 /**
  * Why a formula property computes nothing (its expression does not compile: unknown function or property, type

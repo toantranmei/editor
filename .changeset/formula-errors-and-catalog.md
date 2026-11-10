@@ -17,3 +17,6 @@ Formula errors and the full function catalog:
   example; group names in vi / en / zh. Typing a name suggests the functions it starts (a click completes the word).
 - A formula with `config.replace_literal` (a host's older formula whose `replace` / `replaceAll` patterns are plain
   text) shows a note in the property editor with "Use regex", which sets `replace_literal: false` and checks again.
+- `FormulaCheck` errors may carry `propId` (the error is in another formula this one reads): the editor names it
+  instead of marking the expression. Suggestions read words with any letters (`việc`) and stay off inside a text
+  literal.
