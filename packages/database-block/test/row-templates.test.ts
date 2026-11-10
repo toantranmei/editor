@@ -102,6 +102,14 @@ describe('row templates as records (source.rowTemplates)', () => {
     expect(copyRowBody).not.toHaveBeenCalled()
   })
 
+  it('a saved template drops cells of properties that are gone (the server would drop them anyway)', async () => {
+    const { source, db } = await setup([bug, task])
+    db.saveTemplates(db.templates.value.map(t => ({ ...t, default: t.id === 'tpl-bug' })))
+    const upserts = source.log.filter(c => c.method === 'upsertRowTemplate').map(c => c.args[0] as RowTemplate)
+    const saved = upserts.find(t => t.id === 'tpl-bug')!
+    expect(saved.values).toEqual({ status: 's-todo' })
+  })
+
   it('people who may not change the structure cannot change templates', async () => {
     const { source, db } = await setup([task])
     source.canEditStructure.value = false

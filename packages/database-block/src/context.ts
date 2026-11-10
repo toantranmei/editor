@@ -404,9 +404,11 @@ export function createContext(input: {
         if (!(input.editable() && source.canEditStructure.value) || !source.upsertRowTemplate) return
         const before = new Map(templateList.value.map(t => [t.id, t]))
         let last = templateList.value.reduce<string | undefined>((m, t) => (t.position && (!m || t.position > m) ? t.position : m), undefined)
+        // Cells of properties deleted (or computed) since are dropped: the server keeps live, writable ones only.
+        const writable = new Set(recorded.props.value.filter(p => !READ_ONLY_TYPES.has(p.type)).map(p => p.id))
         for (const t of list) {
           const old = before.get(t.id)
-          let next = t
+          let next = Object.keys(t.values).every(k => writable.has(k)) ? t : { ...t, values: Object.fromEntries(Object.entries(t.values).filter(([k]) => writable.has(k))) }
           if (!next.position) {
             last = positionAfter(last)
             next = { ...next, position: old?.position ?? last }
