@@ -74,6 +74,19 @@ const styled = computed(() => {
     href: safeLink(s.link),
   }
 })
+/** The formula does not compile (the host says why, `source.formulaErrors`): the error and where it is, no value. */
+const formulaError = computed(() => {
+  if (props.prop.type !== 'formula') return null
+  const error = db.source.formulaErrors?.value?.[props.prop.id]
+  if (!error) return null
+  const m = db.m.value
+  const inOther = error.propId && error.propId !== props.prop.id ? db.props.value.find(p => p.id === error.propId)?.name ?? error.propId : null
+  const at = error.start !== undefined && !inOther
+    ? m.formulaErrorAt.replace('{start}', String(error.start)).replace('{end}', String(error.end ?? error.start))
+    : null
+  const where = inOther ? m.formulaErrorIn.replace('{name}', inOther) : at
+  return { message: error.message, where, title: `${m.formulaCellError}: ${error.message}${where ? ` (${where})` : ''}` }
+})
 const isCheckbox = computed(() => props.prop.type === 'checkbox' || (props.prop.type === 'formula' && typeof props.value === 'boolean'))
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase()
 </script>
@@ -81,6 +94,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(-2).m
 <template>
   <span class="me-db-value" :class="{ 'is-number': isNumber, 'is-compact': compact }">
     <ButtonCell v-if="prop.type === 'button'" :prop="prop" :row="row ?? null" />
+    <span v-else-if="formulaError" class="me-db-formula-error" role="img" :aria-label="formulaError.title" :title="formulaError.title" data-formula-error>⚠ {{ formulaError.message }}<span v-if="formulaError.where" class="me-db-formula-error-at"> ({{ formulaError.where }})</span></span>
     <span v-else-if="isCheckbox" class="me-db-checkbox" :class="{ 'is-checked': !!value }" role="img" :aria-label="value ? db.m.value.checked : db.m.value.unchecked">
       <Check v-if="value" />
     </span>

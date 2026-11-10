@@ -131,6 +131,11 @@ const FUNCS: Record<string, (...a: unknown[]) => unknown> = {
   today: () => new Date().toISOString().slice(0, 10),
 }
 
+/**
+ * The demo engine of this in-memory source (playground, tests): a small subset of the formula language. The catalog
+ * the editor offers (formula-catalog.ts) is the full language of a host engine (Notee: notes-core); this one is not
+ * extended to match it.
+ */
 function compileFormula(src: string, props: Prop[], selfId?: string): Expr {
   const toks = tokenize(src)
   let i = 0

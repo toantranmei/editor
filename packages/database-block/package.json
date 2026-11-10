@@ -45,6 +45,10 @@
       "types": "./dist/types/memory-source.d.ts",
       "import": "./dist/memory.js"
     },
+    "./formula-catalog": {
+      "types": "./dist/types/formula-catalog.d.ts",
+      "import": "./dist/formula-catalog.js"
+    },
     "./style.css": "./dist/style.css"
   },
   "sideEffects": [

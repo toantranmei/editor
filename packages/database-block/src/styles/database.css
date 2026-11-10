@@ -521,6 +521,13 @@
   /* The left column of the catalog, not at the popover's edge: scrolls in place (only up and down). */
   .me-db-formula-list { display: flex; flex-direction: column; max-height: calc(var(--me-database-calendar-cell-height) * 2.5); overflow-x: hidden; overflow-y: auto; }
   .me-db-formula-doc { display: flex; flex-direction: column; gap: var(--me-space-2); font-size: var(--me-font-size-xs); }
+  .me-db-formula-where { display: block; padding: var(--me-space-2); border-radius: var(--me-radius-sm); background: var(--me-database-header-bg); font-size: var(--me-font-size-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .me-db-formula-mark { background: var(--me-palette-red-bg); color: var(--me-database-error-color); text-decoration: underline wavy; text-underline-offset: var(--me-space-1); }
+  .me-db-formula-suggest { display: flex; flex-direction: column; }
+  .me-db-formula-suggest .me-menu-item { justify-content: flex-start; gap: var(--me-space-2); }
+  .me-db-formula-legacy { display: flex; align-items: center; justify-content: space-between; gap: var(--me-space-2); padding: var(--me-space-2); border-radius: var(--me-radius-sm); background: var(--me-palette-yellow-bg); }
+  .me-db-formula-error { color: var(--me-database-error-color); font-size: var(--me-font-size-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .me-db-formula-error-at { color: var(--me-database-muted-color); }
   .me-db-mono { font-family: var(--me-font-mono); font-size: var(--me-font-size-xs); white-space: pre-wrap; word-break: break-word; }
   /* Sub-items: toggle before the title, sub-item rows indented under their parent. */
   .me-db-row-icon { display: inline-block; flex: none; width: var(--me-font-size-md); margin-right: var(--me-space-2); font-size: var(--me-font-size-md); line-height: 1; text-align: center; vertical-align: text-bottom; }

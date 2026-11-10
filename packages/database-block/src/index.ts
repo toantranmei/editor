@@ -15,6 +15,7 @@ export { navigate, selectionRect, type CellPos, type GridSelection } from './gri
 export { parseTsv, toTsv } from './tsv'
 export { displayText, formatNumber, isLossyChange, parseDateText, parseNumber, parseText, type ValueContext } from './values'
 export { aggregatesFor, formatAggregate } from './aggregates'
+export { FORMULA_FUNCTIONS, FORMULA_GROUPS, suggestFormulaFunctions, type FormulaFunction, type FormulaGroup } from './formula-catalog'
 export { uuidv7 } from './util'
 export { normalizeActions, normalizeButtonProp } from './actions'
 export { draftKey, localDraftStore } from './drafts'

@@ -258,6 +258,14 @@ export interface DatabaseMessages {
   formulaGroups: Record<string, string>
   example: string
   formulaHelp: string
+  /** `{start}`, `{end}`: offsets of the part of the expression an error is about. */
+  formulaErrorAt: string
+  /** `{name}`: the formula property the error is in. */
+  formulaErrorIn: string
+  formulaCellError: string
+  formulaSuggestions: string
+  formulaLegacyReplace: string
+  formulaUseRegex: string
   templates: string
   templatesHint: string
   saveAsTemplate: string
@@ -598,9 +606,15 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     searchFormula: 'Search properties and functions…',
     formulaType: 'Type',
     formulaTypes: { number: 'Number', string: 'Text', boolean: 'Checkbox', date: 'Date' },
-    formulaGroups: { general: 'General', text: 'Text', number: 'Number', date: 'Date', logic: 'Logic' },
+    formulaGroups: { syntax: 'Syntax', general: 'General', text: 'Text', number: 'Number', date: 'Date', list: 'Lists', logic: 'Logic', people: 'People' },
     example: 'Example',
     formulaHelp: 'Click a property or a function to insert it. Hover one to see how it is used. Functions chain: prop("Name").upper().length(); a one-word property can be typed as is: Price * 2.',
+    formulaErrorAt: 'at {start}–{end}',
+    formulaErrorIn: 'in “{name}”',
+    formulaCellError: 'Formula error',
+    formulaSuggestions: 'Suggestions',
+    formulaLegacyReplace: 'Plain-text patterns (older formula): replace and replaceAll read their patterns as plain text, not as regex.',
+    formulaUseRegex: 'Use regex',
     templates: 'Templates',
     templatesHint: "No templates yet. Use a row's menu → Save as template.",
     saveAsTemplate: 'Save as template',
@@ -962,9 +976,15 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     searchFormula: 'Tìm thuộc tính và hàm…',
     formulaType: 'Kiểu',
     formulaTypes: { number: 'Số', string: 'Văn bản', boolean: 'Hộp kiểm', date: 'Ngày' },
-    formulaGroups: { general: 'Chung', text: 'Văn bản', number: 'Số', date: 'Ngày', logic: 'Logic' },
+    formulaGroups: { syntax: 'Cú pháp', general: 'Chung', text: 'Văn bản', number: 'Số', date: 'Ngày', list: 'Danh sách', logic: 'Logic', people: 'Người' },
     example: 'Ví dụ',
     formulaHelp: 'Bấm vào thuộc tính hoặc hàm để chèn. Rê chuột để xem cách dùng. Gọi nối được: prop("Tên").upper().length(); thuộc tính một từ gõ thẳng tên: Giá * 2.',
+    formulaErrorAt: 'ở ký tự {start}–{end}',
+    formulaErrorIn: 'trong “{name}”',
+    formulaCellError: 'Lỗi công thức',
+    formulaSuggestions: 'Gợi ý',
+    formulaLegacyReplace: 'Mẫu dạng chữ thường (công thức cũ): replace và replaceAll đọc mẫu như chữ thường, không phải regex.',
+    formulaUseRegex: 'Dùng regex',
     templates: 'Mẫu (template)',
     templatesHint: 'Chưa có mẫu. Dùng menu của một row → Lưu làm mẫu.',
     saveAsTemplate: 'Lưu làm mẫu',
@@ -1326,9 +1346,15 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     searchFormula: '搜索属性和函数…',
     formulaType: '类型',
     formulaTypes: { number: '数字', string: '文本', boolean: '复选框', date: '日期' },
-    formulaGroups: { general: '通用', text: '文本', number: '数字', date: '日期', logic: '逻辑' },
+    formulaGroups: { syntax: '语法', general: '通用', text: '文本', number: '数字', date: '日期', list: '列表', logic: '逻辑', people: '人员' },
     example: '示例',
     formulaHelp: '点击属性或函数即可插入，悬停查看用法。函数可链式调用：prop("名称").upper().length()；单个词的属性可直接输入名称：Price * 2。',
+    formulaErrorAt: '位置 {start}–{end}',
+    formulaErrorIn: '在“{name}”中',
+    formulaCellError: '公式错误',
+    formulaSuggestions: '建议',
+    formulaLegacyReplace: '纯文本模式（旧公式）：replace 和 replaceAll 将模式视为纯文本，而不是正则表达式。',
+    formulaUseRegex: '使用正则',
     templates: '模板',
     templatesHint: '还没有模板。使用行菜单 → 另存为模板。',
     saveAsTemplate: '另存为模板',

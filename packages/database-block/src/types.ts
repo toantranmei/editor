@@ -403,8 +403,16 @@ export interface RowQuery {
   sorts?: Sort[]
 }
 
-/** Result of the optional `validateFormula`. */
-export type FormulaCheck = { ok: true, type?: 'number' | 'string' | 'boolean' | 'date' } | { ok: false, error: string, position?: number, code?: string }
+/** Result of the optional `validateFormula`: an error has its message and the part of the expression it is about
+ * (`position` … `end`, UTF-16 offsets; the editor highlights it). */
+export type FormulaCheck = { ok: true, type?: 'number' | 'string' | 'boolean' | 'date' } | { ok: false, error: string, position?: number, end?: number, code?: string }
+
+/**
+ * Why a formula property computes nothing (its expression does not compile: unknown function or property, type
+ * error…): shown in its cells instead of a value. `start` … `end` is the part of the expression it is about; `propId`
+ * names another formula when the error is in one it reads.
+ */
+export interface FormulaCellError { message: string, start?: number, end?: number, code?: string, propId?: string }
 
 export interface DatabaseSource {
   /** `locked`: Lock database — properties, views and layout can't change (data still can). */
@@ -472,6 +480,8 @@ export interface DatabaseSource {
    * exists, and its config as edited so far, e.g. a host flag that changes how the formula computes).
    */
   validateFormula?: (expression: string, prop?: { id?: string, config?: Prop['config'] }) => Promise<FormulaCheck> | FormulaCheck
+  /** Formula properties that do not compile, by prop id: their cells show the error (and where it is) instead of a value. */
+  formulaErrors?: Ref<Record<string, FormulaCellError>>
   /**
    * Rows of the view whose `propId` date range overlaps `[start, end]` (ISO dates, inclusive), for calendar and
    * timeline. Without it those views read the first `rangeLimit` rows of the view and filter them here.

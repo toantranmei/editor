@@ -92,7 +92,8 @@ const check = ref<FormulaCheck | null>(null)
 const checking = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 let seq = 0
-watch(() => config.value.expression, (expr) => {
+// Again when `replace_literal` changes ("Use regex"): the same expression may then mean something else.
+watch([() => config.value.expression, () => config.value.replace_literal], ([expr]) => {
   if (type.value !== 'formula' || !db.source.validateFormula) return
   clearTimeout(timer)
   checking.value = true
@@ -112,6 +113,13 @@ watch(() => config.value.expression, (expr) => {
   }, 250)
 }, { immediate: true })
 onBeforeUnmount(() => clearTimeout(timer))
+
+/** An older formula (saved before regex patterns) keeps `replace` / `replaceAll` patterns plain text
+ * (`config.replace_literal`, set by the host): "Use regex" turns that off. `false`, not removed: a host keeps a flag
+ * that a write leaves out. The check above runs again with it. */
+function useRegex() {
+  config.value = { ...config.value, replace_literal: false }
+}
 
 const relationProps = computed(() => db.props.value.filter(p => p.type === 'relation'))
 const rollupRelation = computed(() => db.props.value.find(p => p.id === config.value.relation_prop_id))
@@ -320,6 +328,10 @@ function pick(t: PropType) {
       <div v-else-if="type === 'formula'" class="me-db-field">
         <span class="me-menu-label">{{ m.formula }}</span>
         <FormulaEditor v-model="config.expression" :check="check" :checking="checking" :self-id="current?.id" />
+        <div v-if="config.replace_literal === true" class="me-db-formula-legacy" role="note" data-formula-legacy>
+          <span class="me-db-hint">{{ m.formulaLegacyReplace }}</span>
+          <button type="button" class="me-btn" data-action="formula-use-regex" @click="useRegex">{{ m.formulaUseRegex }}</button>
+        </div>
       </div>
 
       <template v-else-if="type === 'relation'">
