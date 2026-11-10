@@ -286,6 +286,9 @@ describe('button actions', () => {
   it('resolves dynamic values (today, now, me) and literals', () => {
     expect(resolveValue({ prop: 'due', dynamic: 'today' }, props[1]!, { now })).toEqual({ start: '2026-11-04' })
     expect(resolveValue({ prop: 'due', dynamic: 'now' }, props[1]!, { now })).toEqual({ start: now.toISOString() })
+    // "Today" is the user's own calendar day, also just after local midnight (in UTC that is still yesterday east of it).
+    expect(resolveValue({ prop: 'due', dynamic: 'today' }, props[1]!, { now: new Date(2026, 10, 4, 0, 5) })).toEqual({ start: '2026-11-04' })
+    expect(resolveValue({ prop: 'due', dynamic: 'today' }, props[1]!, { now: new Date(2026, 10, 4, 23, 55) })).toEqual({ start: '2026-11-04' })
     expect(resolveValue({ prop: 'owner', dynamic: 'me' }, props[2]!, { currentUserId: 'u1' })).toEqual(['u1'])
     expect(resolveValue({ prop: 'owner', dynamic: 'me' }, props[2]!, {})).toBeUndefined()
     expect(resolveValue({ prop: 'status', value: 'done' }, props[3]!, {})).toBe('done')
@@ -307,12 +310,12 @@ describe('button actions', () => {
     }
     const row = { id: 'r1', position: 'a0', values: { link: 'example.com/a' } }
     const actions: DbAction[] = [
-      { id: '1', type: 'set_values', values: [{ prop: 'status', value: 'done' }, { prop: 'due', dynamic: 'today' }] },
-      { id: '2', type: 'add_row', values: [{ prop: 'name', value: 'Follow-up' }], open: true },
+      { id: '1', type: 'set_props', values: [{ prop: 'status', value: 'done' }, { prop: 'due', dynamic: 'today' }] },
+      { id: '2', type: 'add_row', database_id: 'db1', values: [{ prop: 'name', value: 'Follow-up' }], open: true },
       { id: '3', type: 'open_url', prop: 'link' },
       { id: '4', type: 'show_confirm', message: 'Really?' },
       { id: '5', type: 'open_url', url: 'javascript:alert(1)' },
-      { id: '6', type: 'set_values', values: [{ prop: 'name', value: 'After' }] },
+      { id: '6', type: 'set_props', values: [{ prop: 'name', value: 'After' }] },
     ]
     const asked: string[] = []
     await runActions(actions, row, { ...env, confirm: (msg) => { asked.push(msg); return false } })

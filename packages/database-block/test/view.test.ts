@@ -526,7 +526,7 @@ describe('button property', () => {
       position: 'a05',
       config: { label: 'Mark done', actions: [
         { id: 'a1', type: 'show_confirm', message: 'Finish it?' },
-        { id: 'a2', type: 'set_values', values: [{ prop: 'status', value: 's-done' }, { prop: 'due', dynamic: 'today' }, { prop: 'owner', dynamic: 'me' }] },
+        { id: 'a2', type: 'set_props', values: [{ prop: 'status', value: 's-done' }, { prop: 'due', dynamic: 'today' }, { prop: 'owner', dynamic: 'me' }] },
       ] },
     })
     await settle()
@@ -568,7 +568,7 @@ describe('button property', () => {
     label.dispatchEvent(new Event('input'))
     await settle()
     const add = () => popover().querySelector<HTMLSelectElement>('[data-action-add]')!
-    add().value = 'set_values'
+    add().value = 'set_props'
     add().dispatchEvent(new Event('change'))
     await settle()
     popover().querySelector<HTMLElement>('[data-action-add-value]')!.click()
@@ -583,10 +583,31 @@ describe('button property', () => {
     popover().querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'))
     await settle()
     const added = source.props.value.at(-1)!
+    // A typed URL is stored with its scheme (the server only keeps http(s), mailto and tel).
     expect(added).toMatchObject({ type: 'button', config: { label: 'Ship', actions: [
-      { type: 'set_values', values: [{ prop: 'name', value: null }] },
-      { type: 'open_url', url: 'example.com' },
+      { type: 'set_props', values: [{ prop: 'name', value: null }] },
+      { type: 'open_url', url: 'https://example.com' },
     ] } })
+  })
+
+  it('reads steps saved before the shared schema (set_values, add_row without a database) and saves them in it', async () => {
+    const { source, wrapper } = await setup(20)
+    source.upsertProp({ id: 'old', name: 'Old', type: 'button', position: 'a06', config: { actions: [
+      { id: 'l1', type: 'set_values', values: [{ prop: 'status', value: 's-done' }] },
+      { id: 'l2', type: 'add_row', values: [{ prop: 'name', value: 'Next' }] },
+    ] } } as never)
+    await settle()
+    const rowId = (await source.rows('v-table', { offset: 0, limit: 1 })).rows[0]!.id
+    await wrapper.find<HTMLButtonElement>('[data-row="0"] [data-button="old"]').trigger('click')
+    await settle()
+    expect(source.log.filter(l => l.method === 'setCell').map(l => l.args)).toEqual([[rowId, 'status', 's-done']])
+    expect(source.log.filter(l => l.method === 'createRow')).toHaveLength(1)
+    await editProperty(wrapper, source, 'old')
+    expect([...popover().querySelectorAll<HTMLElement>('[data-action]')].map(e => e.dataset.action)).toEqual(['set_props', 'add_row'])
+    popover().querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'))
+    await settle()
+    const saved = source.props.value.find(p => p.id === 'old')!.config!.actions!
+    expect(saved).toMatchObject([{ type: 'set_props' }, { type: 'add_row', database_id: expect.any(String) }])
   })
 })
 
@@ -598,10 +619,10 @@ describe('automations', () => {
     const automations: Automation[] = [
       // Done → check "Done" and stamp the due date; setting status again from an action must not loop.
       { id: 'a1', enabled: true, trigger: { type: 'prop_changed', prop: 'status', condition: { prop: 'status', op: 'is', value: 's-done' } }, actions: [
-        { id: 's1', type: 'set_values', values: [{ prop: 'done', value: true }, { prop: 'status', value: 's-done' }] },
+        { id: 's1', type: 'set_props', values: [{ prop: 'done', value: true }, { prop: 'status', value: 's-done' }] },
       ] },
-      { id: 'a2', enabled: true, trigger: { type: 'row_added' }, actions: [{ id: 's2', type: 'set_values', values: [{ prop: 'owner', dynamic: 'me' }] }] },
-      { id: 'a3', enabled: false, trigger: { type: 'prop_changed' }, actions: [{ id: 's3', type: 'add_row', values: [] }] },
+      { id: 'a2', enabled: true, trigger: { type: 'row_added' }, actions: [{ id: 's2', type: 'set_props', values: [{ prop: 'owner', dynamic: 'me' }] }] },
+      { id: 'a3', enabled: false, trigger: { type: 'prop_changed' }, actions: [{ id: 's3', type: 'add_row', database_id: 'db1', values: [] }] },
     ]
     source.upsertProp({ ...title, config: { ...title.config, automations } })
     await settle()
@@ -643,7 +664,7 @@ describe('automations', () => {
     change(card().querySelector<HTMLSelectElement>('[data-action-add]')!, 'add_row')
     await settle()
     // Buttons-only steps are not offered.
-    expect([...card().querySelectorAll<HTMLOptionElement>('[data-action-add] option')].map(o => o.value)).toEqual(['', 'set_values', 'add_row'])
+    expect([...card().querySelectorAll<HTMLOptionElement>('[data-action-add] option')].map(o => o.value)).toEqual(['', 'set_props', 'add_row'])
     card().querySelector<HTMLInputElement>('[data-automation-enabled]')!.click()
     await settle()
     const saved = source.props.value.find(p => p.type === 'title')!.config!.automations!

@@ -10,6 +10,7 @@
  */
 import { Check } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { normalizeActions } from '../actions'
 import { useDb } from '../context'
 import type { DateDisplay, FormulaCheck, NumberFormat, Prop, PropConfig, PropType, RollupFn, SelectOption } from '../types'
 import { clone, CREATABLE_TYPES, OPTION_TYPES, placeColumn, positionAfter, uuidv7 } from '../util'
@@ -37,6 +38,8 @@ const editing = computed(() => !!current.value)
 const type = ref<PropType>(props.prop?.type ?? props.initialType ?? 'text')
 const name = ref(props.prop?.name ?? '')
 const config = ref<PropConfig>(clone(props.prop?.config) ?? {})
+// A button's steps are saved in the shared schema (older ones are rewritten with the next save).
+if (props.prop?.type === 'button' && config.value.actions) config.value.actions = normalizeActions(config.value.actions, db.databaseId)
 /** New property: its type is picked (the settings show instead of the type list). */
 const picked = ref(!!props.prop || !!props.initialType)
 const nameInput = ref<HTMLInputElement | null>(null)

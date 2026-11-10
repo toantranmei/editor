@@ -26,17 +26,30 @@ export const ACTION_VALUE_TYPES: ReadonlySet<PropType> = new Set([
 ])
 export const actionWritable = (p: Prop) => ACTION_VALUE_TYPES.has(p.type) && !isReadOnly(p.type)
 
-export const BUTTON_ACTIONS: DbActionType[] = ['set_values', 'add_row', 'open_url', 'show_confirm']
-export const AUTOMATION_ACTIONS: DbActionType[] = ['set_values', 'add_row']
+export const BUTTON_ACTIONS: DbActionType[] = ['set_props', 'add_row', 'open_url', 'show_confirm']
+export const AUTOMATION_ACTIONS: DbActionType[] = ['set_props', 'add_row']
 
-export function newAction(type: DbActionType): DbAction {
+export function newAction(type: DbActionType, databaseId = ''): DbAction {
   const id = uuidv7()
   switch (type) {
-    case 'set_values': return { id, type, values: [] }
-    case 'add_row': return { id, type, values: [] }
+    case 'set_props': return { id, type, values: [] }
+    case 'add_row': return { id, type, database_id: databaseId, values: [] }
     case 'open_url': return { id, type, url: '' }
     case 'show_confirm': return { id, type }
   }
+}
+
+/**
+ * `list` as steps of the shared schema: a `set_values` is a `set_props`, an `add_row` without a database is one in
+ * `databaseId`. Other steps pass as they are.
+ */
+export function normalizeActions(list: readonly DbAction[], databaseId = ''): DbAction[] {
+  return list.map((a) => {
+    const type = (a as { type: string }).type
+    if (type === 'set_values') return { ...a, type: 'set_props' } as DbAction
+    if (a.type === 'add_row' && !a.database_id) return { ...a, database_id: databaseId }
+    return a
+  })
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -81,12 +94,12 @@ export function safeUrl(raw: string): string | null {
  * declines. Writes before the first `confirm` happen synchronously (same undo step as the caller's write).
  */
 export async function runActions(actions: DbAction[], row: Row | null, env: ActionEnv): Promise<void> {
-  for (const a of actions) {
+  for (const a of normalizeActions(actions)) {
     switch (a.type) {
       case 'show_confirm':
         if (env.confirm && !(await env.confirm(a.message ?? ''))) return
         break
-      case 'set_values': {
+      case 'set_props': {
         if (!row) break
         for (const [prop, value] of Object.entries(resolveValues(a.values, env))) env.setCell(row.id, prop, value)
         break
@@ -108,7 +121,7 @@ export async function runActions(actions: DbAction[], row: Row | null, env: Acti
 
 /** Synchronous run for automations (no confirm, no URL, no opening): every write lands in the triggering step. */
 export function runActionsNow(actions: DbAction[], row: Row | null, env: ActionEnv): void {
-  void runActions(actions.filter(a => AUTOMATION_ACTIONS.includes(a.type)).map(a => (a.type === 'add_row' ? { ...a, open: false } : a)), row, { ...env, confirm: undefined, openUrl: undefined, openRow: undefined })
+  void runActions(normalizeActions(actions).filter(a => AUTOMATION_ACTIONS.includes(a.type)).map(a => (a.type === 'add_row' ? { ...a, open: false } : a)), row, { ...env, confirm: undefined, openUrl: undefined, openRow: undefined })
 }
 
 export type TriggerEvent =

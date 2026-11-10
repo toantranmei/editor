@@ -144,13 +144,15 @@ export type TemplateRepeat = 'day' | 'week' | 'month'
 export interface ActionValue { prop: string, value?: unknown, dynamic?: 'today' | 'now' | 'me' }
 
 /**
- * One step of a button or an automation (Notion's actions). `set_values`: edit properties of the row;
- * `add_row`: create a row in this database (`open`: open it, buttons only); `open_url`: open `url` or the row's
+ * One step of a button or an automation (Notion's actions), in the schema the `button` block and the server share
+ * (`ButtonAction`). `set_props`: edit properties of the row; `add_row`: create a row in this database
+ * (`database_id`; `open`: open it, buttons only); `open_url`: open `url` (http, https, mailto, tel) or the row's
  * URL property `prop` (buttons only); `show_confirm`: ask before running the next steps (buttons only).
+ * Steps saved as `set_values`, or an `add_row` without `database_id`, are read as these ([`normalizeActions`]).
  */
 export type DbAction =
-  | { id: string, type: 'set_values', values: ActionValue[] }
-  | { id: string, type: 'add_row', values: ActionValue[], open?: boolean }
+  | { id: string, type: 'set_props', values: ActionValue[] }
+  | { id: string, type: 'add_row', database_id: string, values: ActionValue[], open?: boolean }
   | { id: string, type: 'open_url', url?: string, prop?: string }
   | { id: string, type: 'show_confirm', message?: string }
 export type DbActionType = DbAction['type']

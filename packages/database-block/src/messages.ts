@@ -167,7 +167,7 @@ export interface DatabaseMessages {
   actionsLabel: string
   addAction: string
   deleteAction: string
-  actionTypes: Record<'set_values' | 'add_row' | 'open_url' | 'show_confirm', string>
+  actionTypes: Record<'set_props' | 'add_row' | 'open_url' | 'show_confirm', string>
   noActions: string
   setProperty: string
   openNewRow: string
@@ -697,7 +697,7 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     actionsLabel: 'Actions',
     addAction: 'Add action',
     deleteAction: 'Delete action',
-    actionTypes: { set_values: 'Edit property', add_row: 'Add page', open_url: 'Open URL', show_confirm: 'Show confirmation' },
+    actionTypes: { set_props: 'Edit property', add_row: 'Add page', open_url: 'Open URL', show_confirm: 'Show confirmation' },
     noActions: 'No actions yet',
     setProperty: 'Set a property',
     openNewRow: 'Open the new page',
@@ -1060,7 +1060,7 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     actionsLabel: 'Hành động',
     addAction: 'Thêm hành động',
     deleteAction: 'Xóa hành động',
-    actionTypes: { set_values: 'Sửa thuộc tính', add_row: 'Thêm trang', open_url: 'Mở URL', show_confirm: 'Hiện xác nhận' },
+    actionTypes: { set_props: 'Sửa thuộc tính', add_row: 'Thêm trang', open_url: 'Mở URL', show_confirm: 'Hiện xác nhận' },
     noActions: 'Chưa có hành động',
     setProperty: 'Đặt một thuộc tính',
     openNewRow: 'Mở trang mới',
@@ -1423,7 +1423,7 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     actionsLabel: '操作',
     addAction: '添加操作',
     deleteAction: '删除操作',
-    actionTypes: { set_values: '编辑属性', add_row: '添加页面', open_url: '打开链接', show_confirm: '显示确认' },
+    actionTypes: { set_props: '编辑属性', add_row: '添加页面', open_url: '打开链接', show_confirm: '显示确认' },
     noActions: '暂无操作',
     setProperty: '设置属性',
     openNewRow: '打开新页面',
