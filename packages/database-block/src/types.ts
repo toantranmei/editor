@@ -294,6 +294,11 @@ export interface ViewConfig {
   tab_display?: 'name' | 'icon'
   /** Show the database title above this view (default true; Notion's "Show data source title"). */
   show_title?: boolean
+  /**
+   * A view of a linked database block (Notion's linked database): shown only by the blocks that list it (the
+   * `databaseView` node's `views`), not among the database's own views.
+   */
+  linked?: boolean
   /** calendar: "Show calendar as" one week instead of the month grid. */
   calendar_as?: 'week'
   /** timeline */

@@ -31,6 +31,11 @@ const props = withDefaults(defineProps<{
   databaseId: string
   /** Current view (`v-model:view-id`); the first view when missing or unknown. */
   viewId?: string | null
+  /**
+   * The views of a linked database block (`v-model:views`), shown as its tabs instead of the database's own views;
+   * a view added from its tabs joins the list.
+   */
+  views?: readonly string[] | null
   locale?: LocaleName
   messages?: Partial<Record<LocaleName, Partial<DatabaseMessages>>> | null
   options?: Partial<DatabaseBlockOptions>
@@ -44,9 +49,10 @@ const props = withDefaults(defineProps<{
   showTitle?: boolean | null
   /** Theme scope for popovers teleported to <body>. Default: a plain `.me-scope`. */
   scope?: Record<string, unknown> | null
-}>(), { viewId: null, locale: 'vi', messages: null, options: () => ({}), editable: true, full: false, showTitle: null, scope: null })
+}>(), { viewId: null, views: null, locale: 'vi', messages: null, options: () => ({}), editable: true, full: false, showTitle: null, scope: null })
 const emit = defineEmits<{
   'update:viewId': [viewId: string]
+  'update:views': [views: string[]]
   'open': [databaseId: string, event?: MouseEvent]
   /** A row was opened (also sent to `options.openRow` / `source.openRow`). */
   'openRow': [rowId: string, mode: OpenMode, event?: MouseEvent | KeyboardEvent]
@@ -64,6 +70,8 @@ if (typeof document !== 'undefined' && !document.getElementById('mei-editor-toke
 
 const localView = ref<string | null>(props.viewId)
 watch(() => props.viewId, v => (localView.value = v))
+const localViews = ref<readonly string[] | null>(props.views)
+watch(() => props.views, v => (localViews.value = v))
 const search = ref('')
 const m = computed(() => databaseMessages(props.locale, props.messages ?? props.options.messages))
 const db = createContext({
@@ -71,6 +79,11 @@ const db = createContext({
   databaseId: props.databaseId,
   options: props.options,
   viewId: () => localView.value,
+  views: () => localViews.value,
+  onViews: (ids) => {
+    localViews.value = ids
+    emit('update:views', ids)
+  },
   m: () => m.value,
   locale: () => props.locale,
   editable: () => props.editable,
@@ -89,7 +102,7 @@ const VIEWS = { table: TableView, board: BoardView, calendar: CalendarView, time
 const viewRef = ref<{ newRow?: (seg?: number, top?: boolean) => void } | null>(null)
 
 // ── Title: `source.meta.title`, saved while typing (debounced) and on blur / Enter ──
-const singleView = computed(() => db.source.views.value.length <= 1)
+const singleView = computed(() => db.views.value.length <= 1)
 const titleShown = computed(() => (props.showTitle ?? !props.full) && db.view.value?.config.show_title !== false)
 const metaTitle = computed(() => props.source.meta.value?.title ?? '')
 const title = ref(metaTitle.value)

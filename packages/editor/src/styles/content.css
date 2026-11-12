@@ -147,7 +147,8 @@
   .me-content .me-toggle[data-level] > button { margin-top: var(--me-toggle-heading-arrow-offset); }
 
   /* Columns */
-  .me-content .me-columns { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: var(--me-columns-gap); margin: var(--me-block-box-spacing) 0; }
+  /* --me-cols-template: the columns' own widths (Notion's width ratios), set on the block. */
+  .me-content .me-columns { display: grid; grid-template-columns: var(--me-cols-template, repeat(var(--cols, 2), minmax(0, 1fr))); gap: var(--me-columns-gap); margin: var(--me-block-box-spacing) 0; }
   .me-content .me-column { min-width: 0; }
   /* Container queries can't read custom properties. me-allow-literal */
   @container me-editor (max-width: 560px) {

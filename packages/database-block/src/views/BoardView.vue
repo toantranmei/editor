@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * Board view: a column per group (`group_by`, select / status / person / checkbox), cards loaded per column in
- * windows. Dragging a card to another column writes the new group value with `setCell`; inside a column it calls
- * `moveRow`. "+ Add group" creates a new option.
+ * Board view: a column per group (`group_by`, select / status / person / checkbox, or a formula's values), cards
+ * loaded per column in windows. Dragging a card to another column writes the new group value with `setCell` (not
+ * for a formula); inside a column it calls `moveRow`. "+ Add group" creates a new option.
  */
 import { ChevronDown, ChevronRight, CornerDownRight, Plus } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
@@ -121,7 +121,8 @@ function newCard(seg: number, e?: MouseEvent) {
   const key = segments.value[seg]?.key
   const values: Record<string, unknown> = {}
   const v = valueFor(key)
-  if (p && v !== undefined && v !== null) values[p.id] = v
+  // A computed group (a formula) takes no value: the card lands where its formula puts it.
+  if (p && !isReadOnly(p.type) && v !== undefined && v !== null) values[p.id] = v
   const id = db.createRow({ values })
   db.openRow(id, e)
 }

@@ -31,6 +31,20 @@ export function positionAfter(last: string | undefined): string {
 
 export const byPosition = <T extends { position: string }>(a: T, b: T) => (a.position < b.position ? -1 : a.position > b.position ? 1 : 0)
 
+/**
+ * The views a database block shows as tabs, by position: those it lists (`ids`, a linked database block), else the
+ * database's own views (not `linked`). Falls back to the own views when none listed is left, then to every view.
+ */
+export function blockViews(all: readonly View[], ids?: readonly string[] | null): View[] {
+  const sorted = [...all].sort(byPosition)
+  if (ids?.length) {
+    const listed = sorted.filter(v => ids.includes(v.id))
+    if (listed.length) return listed
+  }
+  const own = sorted.filter(v => !v.config.linked)
+  return own.length ? own : sorted
+}
+
 /** Accent- and case-insensitive text, like the contract's `fold` matching. */
 export const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
 
@@ -168,7 +182,7 @@ export function duplicateRows(db: { props: { value: Prop[] }, source: DatabaseSo
 /** Property types a view can group by (Board: only those that make columns). */
 export function groupableTypes(viewType: ViewType | undefined): PropType[] {
   return viewType === 'board'
-    ? ['select', 'status', 'person', 'checkbox', 'multi_select']
+    ? ['select', 'status', 'person', 'checkbox', 'multi_select', 'formula']
     : ['select', 'status', 'multi_select', 'person', 'checkbox', 'text', 'url', 'email', 'phone', 'date', 'relation']
 }
 

@@ -11,7 +11,7 @@ const last = (db: DbContext) => [...db.source.views.value].sort(byPosition).pop(
 
 /** Adds a copy of `v` after the last tab; returns it. */
 export function duplicateView(db: DbContext, v: View): View {
-  const copy: View = { ...clone(v), id: uuidv7(), name: fmt(db.m.value.copyOf, { name: v.name }), position: positionAfter(last(db)?.position) }
+  const copy: View = db.ownView({ ...clone(v), id: uuidv7(), name: fmt(db.m.value.copyOf, { name: v.name }), position: positionAfter(last(db)?.position) })
   db.source.upsertView(copy)
   return copy
 }

@@ -1,7 +1,7 @@
 import type { BlockRenderers, NodeRenderer, RenderBlock, RenderContext } from '@toantranmei/editor/render'
 import { type DatabaseMessages, databaseMessages } from './messages'
 import type { DatabaseBlockOptions, FileValue, Prop, Row, View } from './types'
-import { byPosition, cellValue, isEmptyValue, isImageIcon, pageIcon, visibleProps } from './util'
+import { blockViews, byPosition, cellValue, isEmptyValue, isImageIcon, pageIcon, visibleProps } from './util'
 import { displayText, optionById } from './values'
 
 /**
@@ -71,7 +71,7 @@ export function renderStaticDatabase(
   rowHref?: (rowId: string) => string | null,
 ): string {
   const views = [...db.views].sort(byPosition)
-  const view = views.find(v => v.id === viewId) ?? views[0]
+  const view = views.find(v => v.id === viewId) ?? blockViews(views)[0]
   const props = visibleProps(view, db.props)
   const locale = ctx.locale
   const title = db.meta?.title?.trim() || m.untitled
@@ -103,7 +103,8 @@ export function renderStaticDatabase(
   const more = total > db.rows.length ? `<p class="me-db-static-more">+${total - db.rows.length} ${ctx.escape(m.more)}</p>` : ''
   const tabs = view ? `<div class="me-db-static-view">${ctx.escape(view.name || m.viewTypes[view.type])}</div>` : ''
   const empty = db.rows.length ? '' : `<p class="me-db-static-more">${ctx.escape(m.noData)}</p>`
-  return `<div class="me-db-header">${icon}<span class="me-db-static-title">${ctx.escape(title)}</span></div>${tabs}`
+  const header = view?.config.show_title === false ? '' : `<div class="me-db-header">${icon}<span class="me-db-static-title">${ctx.escape(title)}</span></div>`
+  return `${header}${tabs}`
     + `<div class="me-db-static-scroll"><table class="me-db-static-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>${empty}${more}`
 }
 
@@ -116,9 +117,10 @@ export function databaseRenderers(options: Partial<RenderOptions> = {}): BlockRe
   const databaseView: NodeRenderer = (node, ctx) => {
     const m = databaseMessages(ctx.locale, options.messages)
     const id = typeof node.attrs?.databaseId === 'string' ? node.attrs.databaseId : null
-    const viewId = typeof node.attrs?.viewId === 'string' ? node.attrs.viewId : null
     const all = ctx.options.data?.databases as Record<string, StaticDatabase | null | undefined> | undefined
     const db = id ? all?.[id] : null
+    const listed = Array.isArray(node.attrs?.views) ? (node.attrs.views as unknown[]).filter((v): v is string => typeof v === 'string') : null
+    const viewId = typeof node.attrs?.viewId === 'string' ? node.attrs.viewId : (db && listed?.length ? blockViews(db.views, listed)[0]?.id ?? null : null)
     const open = `<div class="me-db-node is-static${node.attrs?.inline === false ? ' is-link' : ''}" data-type="database-view"${ctx.attr('data-database-id', id)}${ctx.attr('data-view-id', viewId)}${ctx.blockAttrs(node)}>`
     if (node.attrs?.inline === false) {
       const link = id && ctx.options.resolveLink ? ctx.options.resolveLink(id) : null

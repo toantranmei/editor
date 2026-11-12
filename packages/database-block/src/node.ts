@@ -72,8 +72,9 @@ function leaveBlock(editor: Editor) {
 }
 
 /**
- * Database block: stores `databaseId`, `viewId` (the open tab) and `inline` (false: a link to a full-page database).
- * Everything else comes from the app's `DatabaseSource`.
+ * Database block: stores `databaseId`, `viewId` (the open tab), `views` (a linked database block: the views it shows
+ * as tabs, null for the database's own) and `inline` (false: a link to a full-page database). Everything else comes
+ * from the app's `DatabaseSource`.
  */
 export const DatabaseViewNode = Node.create<DatabaseBlockOptions>({
   name: DATABASE_NODE,
@@ -96,6 +97,19 @@ export const DatabaseViewNode = Node.create<DatabaseBlockOptions>({
         default: null,
         parseHTML: (el: HTMLElement) => el.getAttribute('data-view-id'),
         renderHTML: (attrs: Record<string, any>) => (attrs.viewId ? { 'data-view-id': attrs.viewId } : {}),
+      },
+      views: {
+        default: null,
+        parseHTML: (el: HTMLElement) => {
+          try {
+            const v = JSON.parse(el.getAttribute('data-views') ?? 'null')
+            return Array.isArray(v) ? v.filter(id => typeof id === 'string') : null
+          }
+          catch {
+            return null
+          }
+        },
+        renderHTML: (attrs: Record<string, any>) => (Array.isArray(attrs.views) && attrs.views.length ? { 'data-views': JSON.stringify(attrs.views) } : {}),
       },
       inline: {
         default: true,

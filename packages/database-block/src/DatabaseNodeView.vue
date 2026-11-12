@@ -70,6 +70,14 @@ onBeforeUnmount(() => observer?.disconnect())
 function setView(viewId: string) {
   if (props.editor.isEditable && viewId !== props.node.attrs.viewId) props.updateAttributes({ viewId })
 }
+/** The views a linked database block lists (null: the database's own views). */
+const blockViews = computed(() => {
+  const v = props.node.attrs.views as unknown
+  return Array.isArray(v) && v.length ? v.filter((id): id is string => typeof id === 'string') : null
+})
+function setViews(views: string[]) {
+  if (props.editor.isEditable) props.updateAttributes({ views })
+}
 const linkTitle = computed(() => source.value?.meta.value?.title?.trim() || m.value.untitled)
 /**
  * A mousedown inside the database UI would move the document selection into the (non-editable) node, which the
@@ -125,11 +133,13 @@ function openLink(e: MouseEvent | KeyboardEvent) {
       :source="source"
       :database-id="databaseId!"
       :view-id="(node.attrs.viewId as string | null)"
+      :views="blockViews"
       :locale="locale"
       :options="options"
       :editable="editable"
       :scope="scope"
       @update:view-id="setView"
+      @update:views="setViews"
     />
     </div>
   </NodeViewWrapper>

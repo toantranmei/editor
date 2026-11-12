@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/core'
 import { type DateValue, formatDateValue } from '../date-utils'
+import { columnTracks } from '../extensions/column-tracks'
 import { EMBED_SANDBOX, embedHostAllowed, toEmbedUrl } from '../extensions/embed-url'
 import { HTML_MAX_HEIGHT, HTML_MIN_HEIGHT, htmlBlockDocument } from '../extensions/html-document'
 import { highlightCode } from './highlight'
@@ -245,7 +246,12 @@ export const builtinNodes: Record<string, NodeRenderer> = {
   tableHeader: (node, ctx) => cell('th', node, ctx),
   tableCell: (node, ctx) => cell('td', node, ctx),
 
-  columns: (node, ctx) => `<div class="me-columns" data-type="columns" style="--cols:${node.content?.length ?? 2}"${ctx.blockAttrs(node)}>${ctx.children(node)}</div>`,
+  columns: (node, ctx) => {
+    const tracks = columnTracks((node.content ?? []).map(c => c.attrs?.widthRatio))
+    // Numbers and `minmax(0, â€¦fr)` only: safe in the style attribute.
+    const style = `--cols:${node.content?.length ?? 2}${tracks ? `;--me-cols-template:${tracks}` : ''}`
+    return `<div class="me-columns" data-type="columns" style="${style}"${ctx.blockAttrs(node)}>${ctx.children(node)}</div>`
+  },
   column: (node, ctx) => `<div class="me-column" data-type="column">${ctx.children(node)}</div>`,
 
   tableOfContents: (node, ctx) => {

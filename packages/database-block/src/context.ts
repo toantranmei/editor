@@ -7,7 +7,7 @@ import { localDraftStore } from './drafts'
 import { withHistory } from './history'
 import { normalizeFilter } from './filters'
 import type { ValueContext } from './values'
-import { byPosition, plainArgs, positionAfter, READ_ONLY_TYPES, uuidv7, visibleProps } from './util'
+import { blockViews, byPosition, plainArgs, positionAfter, READ_ONLY_TYPES, uuidv7, visibleProps } from './util'
 
 /** Everything the views of one database share (provided by `DatabaseView`). */
 export interface DbContext {
@@ -15,6 +15,13 @@ export interface DbContext {
   databaseId: string
   options: Partial<DatabaseBlockOptions>
   view: ComputedRef<View | undefined>
+  /** The views this block shows as tabs, by position ([`blockViews`]: its own list, else the database's own). */
+  views: ComputedRef<View[]>
+  /**
+   * A view was made from this block's tabs (add, duplicate): a linked block (one listing its views) lists it too and
+   * the view is marked `linked`. Returns the view to save.
+   */
+  ownView: (view: View) => View
   /** All properties, by position. */
   props: ComputedRef<Prop[]>
   /** Visible properties of the current view, in column order (title first). */
@@ -109,6 +116,10 @@ export function createContext(input: {
   databaseId: string
   options: Partial<DatabaseBlockOptions>
   viewId: () => string | null | undefined
+  /** The views a linked block lists (`databaseView` `views`), else null. */
+  views?: () => readonly string[] | null | undefined
+  /** A linked block's list of views changed (a view was added to it). */
+  onViews?: (ids: string[]) => void
   m: () => DatabaseMessages
   locale: () => string
   editable: () => boolean
@@ -212,7 +223,7 @@ export function createContext(input: {
     }),
     rowsInRange: inner.rowsInRange ? (...args) => inner.rowsInRange!(...args).then(learn) : undefined,
   }
-  const views = computed(() => [...source.views.value].sort(byPosition))
+  const views = computed(() => blockViews(source.views.value, input.views?.()))
   const saved = computed(() => views.value.find(v => v.id === input.viewId()) ?? views.value[0])
   const report = (error: unknown) => (input.options.onError ? input.options.onError(error) : console.error('[database-block]', error))
   // Unsaved filter / sorts per view id (this viewer), kept across sessions by the draft store.
@@ -290,6 +301,13 @@ export function createContext(input: {
     databaseId: input.databaseId,
     options: input.options,
     view,
+    views,
+    ownView(v) {
+      const listed = input.views?.()
+      if (!listed?.length) return v
+      input.onViews?.([...listed, v.id])
+      return { ...v, config: { ...v.config, linked: true } }
+    },
     props,
     visible: computed(() => visibleProps(view.value, props.value)),
     m: computed(() => input.m()),
