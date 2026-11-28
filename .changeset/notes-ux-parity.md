@@ -15,7 +15,8 @@ Notion parity fixes from the /notes review:
 - Selection box: press on the page background beside or below the text and drag to select the blocks it crosses
   (then ⌘C, ⌘X, Backspace, the block menu).
 - Dropping blocks (⋮⋮) onto a link to a page moves them into that page: `pageBlock` option `moveBlocksInto(pageId,
-  blocks)`; the blocks leave this page only once the target has them. `appendToDocument` (collaboration) appends
-  blocks to another Yjs document.
+  blocks)`, with `onBlocksMoved(outcome, blocks)` and `canMoveBlock(node)`; the blocks leave this page only once the
+  target has them (child pages, databases, synced blocks and uploads in progress never move). `appendToDocument` and
+  `removeFromDocument` (collaboration) add blocks to or take them out of another Yjs document.
 - Calendar view: always shows the month (empty when nothing has a date); without a date property it uses another
   date-like property, or shows a hint with "Add a date property".
