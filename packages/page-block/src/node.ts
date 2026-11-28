@@ -32,6 +32,9 @@ const defaults: PageBlockOptions = {
   defaultIcon: null,
   messages: null,
   searchDelay: 150,
+  moveBlocksInto: null,
+  onBlocksMoved: null,
+  canMoveBlock: null,
 }
 
 /** Sub-page / link-to-page block. Stores only `pageId`; titles and icons come from `resolve`. */
@@ -43,6 +46,19 @@ export const PageLinkNode = Node.create<PageBlockOptions>({
   selectable: true,
 
   addOptions: () => ({ ...defaults }),
+
+  // Lets the drag handle drop blocks onto a link to move them into that page (see `moveBlocksInto`).
+  onBeforeCreate() {
+    const moveBlocksInto = this.options.moveBlocksInto
+    const blockDrop = this.editor.storage.blockDrop
+    if (!moveBlocksInto || !blockDrop) return
+    blockDrop.pageDrop = {
+      pageIdOf: node => (node.type.name === PAGE_LINK_NODE && typeof node.attrs.pageId === 'string' ? node.attrs.pageId : null),
+      drop: moveBlocksInto,
+      movable: this.options.canMoveBlock ?? undefined,
+      settled: this.options.onBlocksMoved ?? undefined,
+    }
+  },
 
   addAttributes() {
     return {

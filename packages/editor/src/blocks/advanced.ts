@@ -4,6 +4,7 @@ import { type BlockType, isNode } from '../block-items'
 import { defineBlock } from '../define-block'
 import { Callout } from '../extensions/callout'
 import { CodeBlock } from '../extensions/code-block'
+import { ColumnResize } from '../extensions/column-resize'
 import { Column, Columns } from '../extensions/columns'
 import { tableExtensions } from '../extensions/table'
 import { toggleExtensions } from '../extensions/toggle'
@@ -103,7 +104,7 @@ const COLUMN_ICONS = { 2: Columns2, 3: Columns3, 4: Columns4 } as const
 export const columns = defineBlock({
   name: 'columns',
   nodes: ['columns'],
-  extensions: () => [Columns, Column],
+  extensions: () => [Columns, Column, ColumnResize],
   items: () => ([2, 3, 4] as const).map((n): BlockType => ({
     id: `columns${n}`,
     icon: COLUMN_ICONS[n],

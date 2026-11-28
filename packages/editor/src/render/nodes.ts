@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/core'
 import { type DateValue, formatDateValue } from '../date-utils'
+import { columnRatios, columnStyle } from '../extensions/column-tracks'
 import { toEmbedUrl } from '../extensions/embed-url'
 import { HTML_MAX_HEIGHT, HTML_MIN_HEIGHT, htmlBlockDocument } from '../extensions/html-document'
 import { highlightCode } from './highlight'
@@ -184,7 +185,15 @@ export const builtinNodes: Record<string, NodeRenderer> = {
   tableHeader: (node, ctx) => cell('th', node, ctx),
   tableCell: (node, ctx) => cell('td', node, ctx),
 
-  columns: (node, ctx) => `<div class="me-columns" data-type="columns" style="--cols:${node.content?.length ?? 2}"${ctx.blockAttrs(node)}>${ctx.children(node)}</div>`,
+  columns: (node, ctx) => {
+    // Each column gets its ratio (Notion's widths; numbers only, safe in the style attribute).
+    const ratios = columnRatios((node.content ?? []).map(c => c.attrs?.widthRatio))
+    const columns = (node.content ?? []).map((c, i) => {
+      const style = columnStyle(ratios?.[i] ?? null)
+      return `<div class="me-column" data-type="column"${style ? ` style="${style}"` : ''}>${ctx.children(c)}</div>`
+    })
+    return `<div class="me-columns" data-type="columns" style="--cols:${node.content?.length ?? 2}"${ctx.blockAttrs(node)}>${columns.join('')}</div>`
+  },
   column: (node, ctx) => `<div class="me-column" data-type="column">${ctx.children(node)}</div>`,
 
   tableOfContents: (node, ctx) => {

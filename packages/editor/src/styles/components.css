@@ -187,12 +187,37 @@
     background: var(--me-drop-indicator-color);
     pointer-events: none;
   }
+  /* Selection box drawn from the page background (block-marquee). */
+  .me-marquee {
+    position: fixed;
+    z-index: 60;
+    border: var(--me-border-width-thin) solid var(--me-drop-indicator-color);
+    border-radius: var(--me-radius-sm);
+    background: var(--me-color-selection);
+    pointer-events: none;
+  }
+  /* Column resize: the line over the gap between two columns (hover, then drag). */
+  .me-col-resize-line {
+    position: fixed;
+    z-index: 60;
+    width: var(--me-drop-indicator-height);
+    transform: translateX(-50%);
+    border-radius: var(--me-radius-sm);
+    background: var(--me-drop-indicator-color);
+    opacity: 0.5;
+    pointer-events: none;
+  }
+  .me-col-resize-line.is-active { opacity: 1; }
+  body.me-col-resize-cursor, body.me-col-resize-cursor * { cursor: col-resize !important; }
   .me-drop-indicator.is-vertical { width: var(--me-drop-indicator-height); transform: translateX(-50%); }
+  /* Onto a page link: the whole link lights up (the blocks move into that page). */
+  .me-drop-indicator.is-box { transform: none; background: var(--me-color-selection); }
   .me-editor-tail { height: calc(var(--me-space-9) * 4); cursor: text; }
 
   /* Floating outline: fixed to the viewport's right edge, above content (incl. full-width blocks) */
   .me-outline { position: fixed; top: var(--me-outline-top); right: var(--me-outline-right); z-index: 30; display: flex; justify-content: flex-end; }
-  .me-outline-bars { display: flex; flex-direction: column; align-items: flex-end; gap: var(--me-outline-bar-gap); padding: var(--me-space-4) 0; cursor: pointer; }
+  /* Many headings: the bars stop at the panel's height instead of running off the screen. */
+  .me-outline-bars { display: flex; flex-direction: column; align-items: flex-end; gap: var(--me-outline-bar-gap); max-height: var(--me-outline-panel-max-height); overflow: hidden; padding: var(--me-space-4) 0; cursor: pointer; }
   .me-outline-bars.is-hidden { visibility: hidden; }
   .me-outline-bar { width: var(--me-outline-bar-width); height: var(--me-outline-bar-height); border-radius: var(--me-rounded-full); background: var(--me-outline-bar-color); }
   .me-outline-bar[data-depth="1"] { width: calc(var(--me-outline-bar-width) * 0.75); }
@@ -208,7 +233,10 @@
     max-height: var(--me-outline-panel-max-height);
     overflow-y: auto;
   }
+  /* flex-shrink 0: with more entries than fit, the panel scrolls; the items never squash (their overflow: hidden
+     would let them shrink to nothing). */
   .me-outline-item {
+    flex-shrink: 0;
     overflow: hidden;
     padding: var(--me-space-2) var(--me-space-4);
     border-radius: var(--me-radius-sm);

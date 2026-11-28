@@ -62,10 +62,12 @@ const SCROLLS = /(auto|scroll|overlay)/
 /**
  * What the table may reach out to: the nearest ancestor that scrolls (Notion's page scroller, a peek panel) or that
  * the host marks with `data-me-bleed-root` (a page that scrolls the document, e.g. its main column). None: no bleed,
- * so a table never spreads over a sidebar or the whole window.
+ * so a table never spreads over a sidebar or the whole window. Inside a column (Notion) the table stays within the
+ * column: no bleed over the neighbouring columns.
  */
 function bleedRoot(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+    if (p.matches('[data-type="column"]')) return null
     if (p.hasAttribute('data-me-bleed-root')) return p
     const s = getComputedStyle(p)
     if (SCROLLS.test(s.overflowY) || SCROLLS.test(s.overflowX)) return p

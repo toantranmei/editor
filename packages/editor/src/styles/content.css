@@ -147,11 +147,15 @@
   .me-content .me-toggle[data-level] > button { margin-top: var(--me-toggle-heading-arrow-offset); }
 
   /* Columns */
-  .me-content .me-columns { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: var(--me-columns-gap); margin: var(--me-block-box-spacing) 0; }
-  .me-content .me-column { min-width: 0; }
+  /* --me-col-ratio: a column's own width (Notion's width ratio), set on the column; equal columns without it. */
+  .me-content .me-columns { display: flex; gap: var(--me-columns-gap); margin: var(--me-block-box-spacing) 0; }
+  /* Scaled so ratios that no longer add up to 1 (a column removed) still fill the row; a column without one gets
+     an equal share. */
+  .me-content .me-column { flex: calc(var(--me-col-ratio, calc(1 / var(--cols, 2))) * 1000) 1 0; min-width: 0; }
   /* Container queries can't read custom properties. me-allow-literal */
   @container me-editor (max-width: 560px) {
-    .me-content .me-columns { grid-template-columns: 1fr; gap: var(--me-space-2); }
+    .me-content .me-columns { flex-direction: column; gap: var(--me-space-2); }
+    .me-content .me-column { flex: none; }
   }
   .me-root { container: me-editor / inline-size; }
 

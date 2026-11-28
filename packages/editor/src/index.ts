@@ -6,7 +6,7 @@ export { MeiEditorPlugin, type MeiEditorPluginOptions } from './plugin'
 
 export { createExtensions, type MeiExtensionsOptions } from './extensions'
 export { MeiConfig, type ImageUploader, type MeiConfigStorage } from './config'
-export { BlockDrop } from './extensions/block-drop'
+export { BlockDrop, type BlockDropStorage, type PageDrop } from './extensions/block-drop'
 export {
   FileDrop, pendingUpload, runUpload, uploadsSettled, type FileDropStorage, type PendingUpload, type UploadError,
 } from './extensions/file-drop'

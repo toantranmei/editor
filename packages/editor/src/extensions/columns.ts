@@ -1,4 +1,7 @@
 import { Node, mergeAttributes } from '@tiptap/core'
+import { columnRatio, columnRatios, columnStyle } from './column-tracks'
+
+export { columnRatio, columnRatios, columnStyle }
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -12,6 +15,23 @@ export const Column = Node.create({
   name: 'column',
   content: 'block+',
   isolating: true,
+
+  addAttributes() {
+    return {
+      /** Share of the row's width (Notion's `width_ratio`); null: an equal share. */
+      widthRatio: {
+        default: null,
+        parseHTML: (el: HTMLElement) => {
+          const v = Number.parseFloat(el.getAttribute('data-width-ratio') ?? '')
+          return Number.isFinite(v) && v > 0 ? v : null
+        },
+        renderHTML: (attrs: Record<string, any>) => {
+          const ratio = columnRatio(attrs.widthRatio)
+          return ratio === null ? {} : { 'data-width-ratio': String(ratio), 'style': columnStyle(ratio) }
+        },
+      },
+    }
+  },
 
   parseHTML() {
     return [{ tag: 'div[data-type="column"]' }]
