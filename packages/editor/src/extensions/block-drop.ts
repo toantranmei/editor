@@ -25,7 +25,19 @@ export interface PageDrop {
    * failed or refused write loses nothing.
    */
   drop: (pageId: string, blocks: JSONContent[]) => Promise<boolean>
+  /** Blocks the host will not move (e.g. files stored with this page). Page links, databases, synced blocks and
+   * uploads in progress never move. */
+  movable?: (node: PMNode) => boolean
+  /**
+   * How a move ended once `drop` answered: 'moved' (removed here), 'kept' (the target has them but they were edited
+   * here meanwhile, so they stay too), 'failed' (`drop` said no), 'detached' (the target has them but this editor
+   * was closed meanwhile: the host removes `blocks` from this page's stored document).
+   */
+  settled?: (outcome: 'moved' | 'kept' | 'failed' | 'detached', blocks: JSONContent[]) => void
 }
+
+/** Never moved into another page by a drop: they belong to this page (child pages, databases, synced blocks). */
+const PAGE_BOUND = /^(database|syncedBlock|pageLink)/
 
 export interface BlockDropStorage {
   /** True while a block is being dragged from the drag handle. */
@@ -68,9 +80,12 @@ const NESTABLE = ['bulletList', 'orderedList', 'taskList', 'details', 'callout']
 /** Share of a page link's height, at its top and its bottom, that still means "before / after it" (not "into it"). */
 const PAGE_EDGE = 0.25
 
-export const blockDropKey = new PluginKey<MovingRange | null>('blockDrop')
+export const blockDropKey = new PluginKey<Moving>('blockDrop')
 
 interface MovingRange { from: number, to: number }
+/** Blocks being moved into other pages, by move: their ranges, kept up to date until the target has them. */
+type Moving = ReadonlyMap<number, MovingRange>
+type MovingMeta = { start: number, range: MovingRange } | { end: number }
 
 const rectOf = (view: EditorView, pos: number) => {
   const dom = view.nodeDOM(pos)
@@ -197,7 +212,8 @@ export const BlockDrop = Extension.create<BlockDropOptions, BlockDropStorage>({
     const movableToPage = (view: EditorView, pageDrop: PageDrop) => {
       let ok = true
       view.dragging?.slice.content.descendants((n) => {
-        if (pageDrop.pageIdOf(n) || /^database/.test(n.type.name)) ok = false
+        if (pageDrop.pageIdOf(n) || PAGE_BOUND.test(n.type.name) || n.attrs.uploading || n.attrs.uploadId) ok = false
+        else if (pageDrop.movable && !pageDrop.movable(n)) ok = false
         return ok
       })
       return ok
@@ -276,8 +292,11 @@ export const BlockDrop = Extension.create<BlockDropOptions, BlockDropStorage>({
 
     /**
      * Into another page: the blocks are written there first, then removed here, only if they are still as they were
-     * (someone may have edited them meanwhile: then both copies stay, nothing is lost).
+     * (someone may have edited them meanwhile: then both copies stay, nothing is lost). Several moves may be under
+     * way at once, each with its own range. The removal is not an undo step: undoing it would copy the blocks back
+     * while the other page keeps them.
      */
+    let moves = 0
     const moveToPage = (view: EditorView, pageId: string) => {
       const slice = view.dragging?.slice
       const pageDrop = storage.pageDrop
@@ -285,18 +304,25 @@ export const BlockDrop = Extension.create<BlockDropOptions, BlockDropStorage>({
       view.dragging = null
       if (!slice || slice.size === 0 || !pageDrop) return
       const original = view.state.doc.slice(from, to).content
-      view.dispatch(view.state.tr.setMeta(blockDropKey, { from, to }).setMeta('addToHistory', false))
+      const blocks = slice.content.toJSON() as JSONContent[]
+      const key = ++moves
+      view.dispatch(view.state.tr.setMeta(blockDropKey, { start: key, range: { from, to } } satisfies MovingMeta).setMeta('addToHistory', false))
       const done = (moved: boolean) => {
-        if (view.isDestroyed) return
-        const range = blockDropKey.getState(view.state) as MovingRange | null
-        const tr = view.state.tr.setMeta(blockDropKey, null)
-        if (moved && range && tr.doc.slice(range.from, range.to).content.eq(original)) {
+        if (view.isDestroyed) {
+          pageDrop.settled?.(moved ? 'detached' : 'failed', blocks)
+          return
+        }
+        const range = blockDropKey.getState(view.state)?.get(key)
+        const tr = view.state.tr.setMeta(blockDropKey, { end: key } satisfies MovingMeta).setMeta('addToHistory', false)
+        const intact = !!range && tr.doc.slice(range.from, range.to).content.eq(original)
+        if (moved && range && intact) {
           tr.delete(range.from, range.to)
           dissolveEmptyColumn(tr, tr.mapping.map(range.from))
         }
         view.dispatch(tr)
+        pageDrop.settled?.(!moved ? 'failed' : intact ? 'moved' : 'kept', blocks)
       }
-      pageDrop.drop(pageId, slice.content.toJSON() as JSONContent[]).then(done, () => done(false))
+      pageDrop.drop(pageId, blocks).then(done, () => done(false))
     }
 
     const moveBlock = (view: EditorView, target: DropTarget) => {
@@ -384,18 +410,26 @@ export const BlockDrop = Extension.create<BlockDropOptions, BlockDropStorage>({
     }
 
     return [
-      new Plugin<MovingRange | null>({
+      new Plugin<Moving>({
         key: blockDropKey,
-        // Blocks being moved into another page: their range, kept up to date until the page has them.
         state: {
-          init: () => null,
-          apply: (tr, range) => {
-            const meta = tr.getMeta(blockDropKey) as MovingRange | null | undefined
-            if (meta !== undefined) return meta
-            if (!range || !tr.docChanged) return range
-            const from = tr.mapping.map(range.from, 1)
-            const to = tr.mapping.map(range.to, -1)
-            return to > from ? { from, to } : null
+          init: () => new Map(),
+          apply: (tr, moving) => {
+            const meta = tr.getMeta(blockDropKey) as MovingMeta | undefined
+            if (!meta && (!moving.size || !tr.docChanged)) return moving
+            const next = new Map<number, MovingRange>()
+            for (const [key, range] of moving) {
+              if (!tr.docChanged) {
+                next.set(key, range)
+                continue
+              }
+              const from = tr.mapping.map(range.from, 1)
+              const to = tr.mapping.map(range.to, -1)
+              if (to > from) next.set(key, { from, to })
+            }
+            if (meta && 'start' in meta) next.set(meta.start, meta.range)
+            if (meta && 'end' in meta) next.delete(meta.end)
+            return next
           },
         },
         // Listen on the document in the capture phase: ProseMirror ignores drag events

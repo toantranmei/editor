@@ -136,6 +136,29 @@ export function appendToDocument(document: Y.Doc, blocks: JSONContent[], schema:
   scratch.destroy()
 }
 
+/**
+ * Removes `blocks` (editor JSON, as given to `appendToDocument`) from the top level of `document`: the first run of
+ * top-level blocks equal to them, in one transaction with `origin`. False when they are not there as they were (edited
+ * or gone): nothing is removed then.
+ */
+export function removeFromDocument(document: Y.Doc, blocks: JSONContent[], schema: Schema, field = 'default', origin?: unknown): boolean {
+  if (!blocks.length) return false
+  const scratch = new Y.Doc()
+  const staged = scratch.getXmlFragment('default')
+  prosemirrorJSONToYXmlFragment(schema, { type: 'doc', content: blocks }, staged)
+  const wanted = staged.toArray().map(item => item.toString())
+  scratch.destroy()
+  const fragment = document.getXmlFragment(field)
+  const have = fragment.toArray().map(item => item.toString())
+  for (let i = 0; i + wanted.length <= have.length; i++) {
+    if (wanted.every((w, k) => have[i + k] === w)) {
+      document.transact(() => fragment.delete(i, wanted.length), origin)
+      return true
+    }
+  }
+  return false
+}
+
 /** The content of `document` as editor JSON (`{ type: 'doc', content }`), e.g. for `renderHTML`. */
 export function documentToJSON(document: Y.Doc, field = 'default'): JSONContent {
   return yXmlFragmentToProsemirrorJSON(document.getXmlFragment(field)) as JSONContent

@@ -33,6 +33,8 @@ const defaults: PageBlockOptions = {
   messages: null,
   searchDelay: 150,
   moveBlocksInto: null,
+  onBlocksMoved: null,
+  canMoveBlock: null,
 }
 
 /** Sub-page / link-to-page block. Stores only `pageId`; titles and icons come from `resolve`. */
@@ -53,6 +55,8 @@ export const PageLinkNode = Node.create<PageBlockOptions>({
     blockDrop.pageDrop = {
       pageIdOf: node => (node.type.name === PAGE_LINK_NODE && typeof node.attrs.pageId === 'string' ? node.attrs.pageId : null),
       drop: moveBlocksInto,
+      movable: this.options.canMoveBlock ?? undefined,
+      settled: this.options.onBlocksMoved ?? undefined,
     }
   },
 

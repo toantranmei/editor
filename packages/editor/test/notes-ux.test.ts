@@ -7,7 +7,7 @@ import * as Y from 'yjs'
 import { selectBlocks } from '../src/block-ops'
 import { text } from '../src/blocks/basic'
 import { defaultBlocks } from '../src/blocks'
-import { appendToDocument, documentToJSON, fillDocument } from '../src/collaboration'
+import { appendToDocument, documentToJSON, fillDocument, removeFromDocument } from '../src/collaboration'
 import { createExtensions } from '../src/extensions'
 import { bandsInBox } from '../src/extensions/block-marquee'
 import type { PageDrop } from '../src/extensions/block-drop'
@@ -41,7 +41,9 @@ describe('dropping blocks onto a page link', () => {
       ;(child as HTMLElement).getBoundingClientRect = () => new DOMRect(0, i * 40, 600, 40)
     })
     const calls: [string, JSONContent[]][] = []
+    const outcomes: string[] = []
     editor.storage.blockDrop.pageDrop = {
+      settled: outcome => outcomes.push(outcome),
       pageIdOf: n => (n.type.name === 'paragraph' && n.textContent === 'LINK' ? 'p1' : null),
       drop: (pageId, blocks) => {
         calls.push([pageId, blocks])
@@ -60,7 +62,7 @@ describe('dropping blocks onto a page link', () => {
       Object.assign(event, { clientX: 300, clientY: y })
       document.dispatchEvent(event)
     }
-    return { editor, calls, dragAndDrop }
+    return { editor, calls, outcomes, dragAndDrop }
   }
 
   it('the middle of the link moves the blocks into that page, then removes them here', async () => {
@@ -104,6 +106,52 @@ describe('dropping blocks onto a page link', () => {
     finish(true)
     await settle()
     expect(texts(editor)).toEqual(['new', 'A', 'LINK'])
+  })
+
+  it('two moves under way at once both remove their own blocks', async () => {
+    const finishes: ((ok: boolean) => void)[] = []
+    const { editor, dragAndDrop, outcomes } = setup(() => new Promise(resolve => finishes.push(resolve)))
+    dragAndDrop(0, 100) // A
+    dragAndDrop(1, 100) // B
+    finishes[0]!(true)
+    await settle()
+    finishes[1]!(true)
+    await settle()
+    expect(texts(editor)).toEqual(['LINK'])
+    expect(outcomes).toEqual(['moved', 'moved'])
+  })
+
+  it('tells the host how a move ended: kept when edited meanwhile, detached when the editor closed', async () => {
+    let finish: (ok: boolean) => void = () => {}
+    const kept = setup(() => new Promise(resolve => (finish = resolve)))
+    kept.dragAndDrop(0, 100)
+    kept.editor.commands.insertContentAt(1, 'x')
+    finish(true)
+    await settle()
+    expect(kept.outcomes).toEqual(['kept'])
+
+    const closed = setup(() => new Promise(resolve => (finish = resolve)))
+    closed.dragAndDrop(0, 100)
+    closed.editor.destroy()
+    finish(true)
+    await settle()
+    expect(closed.outcomes).toEqual(['detached'])
+  })
+
+  it('the removal is not an undo step (undo would copy the blocks back)', async () => {
+    const { editor, dragAndDrop } = setup(async () => true)
+    dragAndDrop(0, 100)
+    await settle()
+    editor.commands.undo()
+    expect(texts(editor)).toEqual(['B', 'LINK'])
+  })
+
+  it('blocks the host refuses (movable) are only placed around the link', async () => {
+    const { editor, calls, dragAndDrop } = setup(async () => true)
+    editor.storage.blockDrop.pageDrop!.movable = n => n.textContent !== 'A'
+    dragAndDrop(0, 100)
+    await settle()
+    expect(calls).toEqual([])
   })
 
   it('the top or bottom edge of the link still places the blocks around it', async () => {
@@ -191,6 +239,18 @@ describe('column widths by drag', () => {
   it('no column gets narrower than the minimum', () => {
     expect(resizedRatios([300, 300], 0, 1000)).toEqual([1 - MIN_RATIO, MIN_RATIO])
     expect(resizedRatios([300, 300], 0, -1000)).toEqual([MIN_RATIO, 1 - MIN_RATIO])
+  })
+})
+
+describe('removeFromDocument', () => {
+  it('removes the first run of top-level blocks equal to the given ones, or nothing', () => {
+    const editor = mount([p('x')])
+    const doc = new Y.Doc()
+    fillDocument(doc, { type: 'doc', content: [p('a'), p('b'), p('c'), p('b')] }, editor.schema)
+    expect(removeFromDocument(doc, [p('b'), p('c')], editor.schema)).toBe(true)
+    expect(documentToJSON(doc).content!.map(n => n.content?.[0]?.text)).toEqual(['a', 'b'])
+    expect(removeFromDocument(doc, [p('zzz')], editor.schema)).toBe(false)
+    expect(documentToJSON(doc).content).toHaveLength(2)
   })
 })
 

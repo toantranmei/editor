@@ -1,4 +1,4 @@
-import type { JSONContent, LocaleName } from '@toantranmei/editor'
+import type { JSONContent, LocaleName, PageDrop } from '@toantranmei/editor'
 import type { Component, Ref } from 'vue'
 import type { PageMessages } from './messages'
 
@@ -50,4 +50,9 @@ export interface PageBlockOptions {
    * they stay here. Without it, a drop on a link only places the blocks around it.
    */
   moveBlocksInto?: ((pageId: string, blocks: JSONContent[]) => Promise<boolean>) | null
+  /** With `moveBlocksInto`: how each move ended (see `PageDrop.settled`), e.g. to tell the user or, for 'detached',
+   * remove the blocks from this page's stored document. */
+  onBlocksMoved?: PageDrop['settled'] | null
+  /** With `moveBlocksInto`: blocks the app will not move (see `PageDrop.movable`). */
+  canMoveBlock?: PageDrop['movable'] | null
 }

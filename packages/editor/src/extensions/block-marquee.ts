@@ -39,6 +39,26 @@ function bandsOf(view: EditorView): BlockBand[] {
   return bands
 }
 
+/**
+ * Of the editors inside `background` (not nested in another), the one a press at `x, y` belongs to: the one whose
+ * rows contain `y` and nearest to `x` (several editors can share a background, e.g. side by side).
+ */
+function nearestEditor(background: HTMLElement, x: number, y: number): Element | null {
+  let best: Element | null = null
+  let bestDistance = Number.POSITIVE_INFINITY
+  for (const root of Array.from(background.querySelectorAll('.ProseMirror'))) {
+    if (root.parentElement?.closest('.ProseMirror')) continue
+    const r = root.getBoundingClientRect()
+    if (!r.height || y < r.top) continue
+    const distance = (x < r.left ? r.left - x : x > r.right ? x - r.right : 0) + (y > r.bottom ? y - r.bottom : 0)
+    if (distance < bestDistance) {
+      best = root
+      bestDistance = distance
+    }
+  }
+  return best
+}
+
 function scrollParent(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
     const s = getComputedStyle(p)
@@ -70,9 +90,12 @@ export const BlockMarquee = Extension.create({
             const target = event.target
             if (!(target instanceof HTMLElement) || target === view.dom || !target.contains(view.dom)) return
             if (target.closest('button, a, input, textarea, select, [contenteditable="true"], [role="button"]')) return
+            // A press on the background's own scrollbar scrolls.
+            if (event.offsetX > target.clientWidth || event.offsetY > target.clientHeight) return
             const editorBox = view.dom.getBoundingClientRect()
             // Only beside the editor or below it, not above its first line (the title, the page header).
             if (event.clientY < editorBox.top) return
+            if (nearestEditor(target, event.clientX, event.clientY) !== view.dom) return
 
             const startY = event.clientY - editorBox.top
             const startX = event.clientX
@@ -140,11 +163,12 @@ export const BlockMarquee = Extension.create({
               box = null
               // The selected blocks take the keys (⌘C, Backspace, arrows).
               if (active && editor.state.selection instanceof NodeRangeSelection) view.focus()
-              // A plain click on the background (no box): leave the editor, as the browser would have.
-              else if (!active && document.activeElement === view.dom) view.dom.blur()
+              document.removeEventListener('selectstart', noSelect, true)
             }
-            // Keeps the browser from starting a text selection across the page while the box is drawn.
-            event.preventDefault()
+            // Keeps the browser from starting a text selection across the page while the box may be drawn (the press
+            // itself is left alone: focus moves as usual).
+            const noSelect = (e: Event) => e.preventDefault()
+            document.addEventListener('selectstart', noSelect, true)
             document.addEventListener('mousemove', onMove, true)
             document.addEventListener('mouseup', onUp, true)
           }
