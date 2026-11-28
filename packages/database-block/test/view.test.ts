@@ -302,6 +302,31 @@ describe('other views', () => {
     }
   })
 
+  it('a calendar without a date property still shows the (empty) month, and can add one', async () => {
+    const { source, wrapper } = await setup(20, 'v-calendar')
+    for (const p of source.props.value.filter(p => ['date', 'created_time', 'last_edited_time'].includes(p.type))) source.deleteProp(p.id)
+    await settle()
+    expect(wrapper.findAll('.me-db-calendar-day')).toHaveLength(42)
+    expect(wrapper.findAll('.me-db-event')).toHaveLength(0)
+    const hint = wrapper.find('[data-calendar-hint]')
+    expect(hint.exists()).toBe(true)
+    await hint.find('button').trigger('click')
+    await settle()
+    const added = source.props.value.find(p => p.type === 'date')!
+    expect(added.name).toBe('Date')
+    expect(source.views.value.find(v => v.id === 'v-calendar')!.config.date_prop).toBe(added.id)
+    expect(wrapper.find('[data-calendar-hint]').exists()).toBe(false)
+  })
+
+  it('a calendar whose date property was deleted falls back to another date property', async () => {
+    const { source, wrapper } = await setup(20, 'v-calendar')
+    const v = source.views.value.find(x => x.id === 'v-calendar')!
+    source.upsertView({ ...v, config: { ...v.config, date_prop: 'gone' } })
+    await settle()
+    expect(wrapper.find('[data-calendar-hint]').exists()).toBe(false)
+    expect(wrapper.findAll('.me-db-calendar-day')).toHaveLength(42)
+  })
+
   it('adds, duplicates and deletes views', async () => {
     const { source, wrapper } = await setup(20)
     await wrapper.find('[data-add-view]').trigger('click')

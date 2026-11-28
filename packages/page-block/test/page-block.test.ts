@@ -256,3 +256,20 @@ describe('slash items', () => {
     expect(a.open).not.toHaveBeenCalled()
   })
 })
+
+describe('moving blocks into a linked page', () => {
+  it('with moveBlocksInto, a page link becomes a drop target for the drag handle', async () => {
+    const moveBlocksInto = vi.fn(async () => true)
+    const { editor } = setup({ ...fakeAdapter(), moveBlocksInto }, linkDoc('a'))
+    const pageDrop = editor.storage.blockDrop.pageDrop!
+    expect(pageDrop.pageIdOf(editor.state.doc.child(0))).toBe('a')
+    expect(pageDrop.pageIdOf(editor.schema.nodes.paragraph!.create())).toBeNull()
+    await pageDrop.drop('a', [{ type: 'paragraph' }])
+    expect(moveBlocksInto).toHaveBeenCalledWith('a', [{ type: 'paragraph' }])
+  })
+
+  it('without it, links are not drop targets', () => {
+    const { editor } = setup(fakeAdapter(), linkDoc('a'))
+    expect(editor.storage.blockDrop.pageDrop).toBeNull()
+  })
+})

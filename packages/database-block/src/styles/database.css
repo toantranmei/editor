@@ -16,8 +16,10 @@
     line-height: var(--me-font-line-height);
   }
   /* Title row (Notion): the title is as wide as its text, "+" (add view) right after it, actions at the end. No rule under it. */
+  /* Narrow (a column): the actions wrap under the title instead of squeezing it to a few letters. */
   .me-db-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--me-space-2);
     min-width: 0;
@@ -36,8 +38,9 @@
   .me-db-icon { font-size: var(--me-database-title-size); line-height: 1; }
   .me-db-title {
     flex: 0 1 auto;
-    min-width: 0;
+    min-width: min(100%, 8em); /* me-allow-literal: a few words of the title before the actions wrap */
     max-width: 100%;
+    text-overflow: ellipsis;
     field-sizing: content;
     padding: 0;
     border: 0;
@@ -900,6 +903,8 @@
   .me-db-new-row.is-list { position: static; padding: 0 var(--me-space-2); }
 
   /* ── Calendar ────────────────────────────────────────────────── */
+  /* No date property: the (empty) calendar still shows, with this line above it. */
+  .me-db-calendar-hint { display: flex; align-items: center; justify-content: space-between; gap: var(--me-space-3); padding-bottom: var(--me-space-3); color: var(--me-database-muted-color); }
   .me-db-calendar-head { display: flex; align-items: center; gap: var(--me-space-2); padding-bottom: var(--me-space-3); }
   .me-db-calendar-month { flex: 1; font-weight: var(--me-font-weight-semibold); }
   .me-db-calendar-grid {

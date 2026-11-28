@@ -4,7 +4,7 @@ import type { Schema } from '@tiptap/pm/model'
 import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON, ySyncPluginKey } from '@tiptap/y-tiptap'
-import type * as Y from 'yjs'
+import * as Y from 'yjs'
 import { type MeiPresence, presenceExtension } from './presence'
 
 export {
@@ -118,6 +118,22 @@ export function fillDocument(document: Y.Doc, content: JSONContent, schema: Sche
     if (fragment.length) fragment.delete(0, fragment.length)
     prosemirrorJSONToYXmlFragment(schema, content, fragment)
   })
+}
+
+/**
+ * Appends editor blocks at the end of `document` (e.g. blocks dropped onto a link to that page), in one transaction
+ * with `origin`. The blocks go through `schema` like `fillDocument`, so what lands is what an editor would write.
+ */
+export function appendToDocument(document: Y.Doc, blocks: JSONContent[], schema: Schema, field = 'default', origin?: unknown): void {
+  if (!blocks.length) return
+  const scratch = new Y.Doc()
+  const staged = scratch.getXmlFragment('default')
+  prosemirrorJSONToYXmlFragment(schema, { type: 'doc', content: blocks }, staged)
+  // The schema writes elements and text only (no hooks).
+  const copies = staged.toArray().map(item => item.clone()) as (Y.XmlElement | Y.XmlText)[]
+  const fragment = document.getXmlFragment(field)
+  document.transact(() => fragment.insert(fragment.length, copies), origin)
+  scratch.destroy()
 }
 
 /** The content of `document` as editor JSON (`{ type: 'doc', content }`), e.g. for `renderHTML`. */

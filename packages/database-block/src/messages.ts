@@ -138,6 +138,9 @@ export interface DatabaseMessages {
   scale: string
   scales: Record<'day' | 'week' | 'month' | 'quarter' | 'year', string>
   noDateProperty: string
+  /** Calendar without a date property: the button that adds one, and its name. */
+  addDateProperty: string
+  newDatePropertyName: string
   cover: string
   coverNone: string
   size: string
@@ -514,6 +517,8 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     scale: 'Scale',
     scales: { day: 'Day', week: 'Week', month: 'Month', quarter: 'Quarter', year: 'Year' },
     noDateProperty: 'Add a date property to use this view',
+    addDateProperty: 'Add a date property',
+    newDatePropertyName: 'Date',
     cover: 'Card preview',
     coverNone: 'None',
     size: 'Card size',
@@ -877,6 +882,8 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     scale: 'Tỉ lệ',
     scales: { day: 'Ngày', week: 'Tuần', month: 'Tháng', quarter: 'Quý', year: 'Năm' },
     noDateProperty: 'Thêm một thuộc tính ngày để dùng chế độ xem này',
+    addDateProperty: 'Thêm thuộc tính ngày',
+    newDatePropertyName: 'Ngày',
     cover: 'Ảnh thẻ',
     coverNone: 'Không',
     size: 'Cỡ thẻ',
@@ -1240,6 +1247,8 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     scale: '刻度',
     scales: { day: '天', week: '周', month: '月', quarter: '季度', year: '年' },
     noDateProperty: '添加一个日期属性以使用此视图',
+    addDateProperty: '添加日期属性',
+    newDatePropertyName: '日期',
     cover: '卡片预览',
     coverNone: '无',
     size: '卡片大小',

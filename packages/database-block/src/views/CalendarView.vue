@@ -8,14 +8,27 @@ import { ChevronLeft, ChevronRight, Plus } from '@lucide/vue'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useDb } from '../context'
 import type { DateValue, Row } from '../types'
-import { cellValue } from '../util'
+import { cellValue, positionAfter, uuidv7 } from '../util'
 import { dayOf, isoDay, parseIso } from '../values'
 import { loadRange, shiftDate } from './range'
 
 defineProps<{ full?: boolean }>()
 const db = useDb()
 const m = computed(() => db.m.value)
-const dateProp = computed(() => db.props.value.find(p => p.id === db.view.value?.config.date_prop))
+/**
+ * The property the calendar places rows by: the view's `date_prop`, else (none chosen, or it was deleted) the first
+ * date-like property. None at all: the calendar still shows (empty) with a hint to add one.
+ */
+const DATE_TYPES = ['date', 'created_time', 'last_edited_time']
+const dateProp = computed(() => db.props.value.find(p => p.id === db.view.value?.config.date_prop && DATE_TYPES.includes(p.type))
+  ?? db.props.value.find(p => DATE_TYPES.includes(p.type)))
+/** No date property: adds one ("Date") and places the view by it. */
+function addDateProp() {
+  const all = db.props.value
+  const id = uuidv7()
+  db.source.upsertProp({ id, name: m.value.newDatePropertyName, type: 'date', position: positionAfter(all[all.length - 1]?.position) })
+  db.updateView({ date_prop: id })
+}
 const title = computed(() => db.props.value.find(p => p.type === 'title'))
 const month = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
 /** "Show calendar as": a month grid (default) or one week; in week mode `weekStart` is the Monday shown. */
@@ -125,48 +138,49 @@ function addOn(day: string, e?: MouseEvent) {
 
 <template>
   <div class="me-db-calendar" :class="{ 'is-full': full }">
-    <div v-if="!dateProp" class="me-db-empty">{{ m.noDateProperty }}</div>
-    <template v-else>
-      <div class="me-db-calendar-head">
-        <span class="me-db-calendar-month">{{ label }}</span>
-        <span class="me-db-option-sort" role="radiogroup" :aria-label="m.calendarAs">
-          <button v-for="k in (['month', 'week'] as const)" :key="k" type="button" class="me-db-seg" role="radio" :aria-checked="(asWeek ? 'week' : 'month') === k" :class="{ 'is-on': (asWeek ? 'week' : 'month') === k }" :data-calendar-as="k" :disabled="!db.canEditStructure.value" @click="db.updateView({ calendar_as: k === 'week' ? 'week' : undefined })">{{ m.calendarModes[k] }}</button>
-        </span>
-        <button type="button" class="me-db-text-button" @click="goToday">{{ m.today }}</button>
-        <button type="button" class="me-db-icon-button" :aria-label="m.previous" @click="step(-1)"><ChevronLeft /></button>
-        <button type="button" class="me-db-icon-button" :aria-label="m.next" @click="step(1)"><ChevronRight /></button>
-      </div>
-      <div class="me-db-calendar-grid" :class="{ 'is-weekdays': !weekends, 'is-week': asWeek, 'is-wrap-titles': db.view.value?.config.wrap_titles }" role="grid">
-        <span v-for="(w, i) in shownWeekdays" :key="i" class="me-db-calendar-weekday" role="columnheader">{{ w }}</span>
-        <div
-          v-for="d in shownDays"
-          :key="d.id"
-          class="me-db-calendar-day"
-          :class="{ 'is-outside': d.outside, 'is-today': d.id === today, 'is-over': overDay === d.id }"
-          role="gridcell"
-          :data-day="d.id"
-          @dragover.prevent="dragging && (overDay = d.id)"
-          @drop.prevent="onDrop(d.id)"
+    <div v-if="!dateProp" class="me-db-calendar-hint" data-calendar-hint>
+      <span>{{ m.noDateProperty }}</span>
+      <button v-if="db.canEditStructure.value" type="button" class="me-db-text-button" @click="addDateProp">{{ m.addDateProperty }}</button>
+    </div>
+    <div class="me-db-calendar-head">
+      <span class="me-db-calendar-month">{{ label }}</span>
+      <span class="me-db-option-sort" role="radiogroup" :aria-label="m.calendarAs">
+        <button v-for="k in (['month', 'week'] as const)" :key="k" type="button" class="me-db-seg" role="radio" :aria-checked="(asWeek ? 'week' : 'month') === k" :class="{ 'is-on': (asWeek ? 'week' : 'month') === k }" :data-calendar-as="k" :disabled="!db.canEditStructure.value" @click="db.updateView({ calendar_as: k === 'week' ? 'week' : undefined })">{{ m.calendarModes[k] }}</button>
+      </span>
+      <button type="button" class="me-db-text-button" @click="goToday">{{ m.today }}</button>
+      <button type="button" class="me-db-icon-button" :aria-label="m.previous" @click="step(-1)"><ChevronLeft /></button>
+      <button type="button" class="me-db-icon-button" :aria-label="m.next" @click="step(1)"><ChevronRight /></button>
+    </div>
+    <div class="me-db-calendar-grid" :class="{ 'is-weekdays': !weekends, 'is-week': asWeek, 'is-wrap-titles': db.view.value?.config.wrap_titles }" role="grid">
+      <span v-for="(w, i) in shownWeekdays" :key="i" class="me-db-calendar-weekday" role="columnheader">{{ w }}</span>
+      <div
+        v-for="d in shownDays"
+        :key="d.id"
+        class="me-db-calendar-day"
+        :class="{ 'is-outside': d.outside, 'is-today': d.id === today, 'is-over': overDay === d.id }"
+        role="gridcell"
+        :data-day="d.id"
+        @dragover.prevent="dragging && (overDay = d.id)"
+        @drop.prevent="onDrop(d.id)"
+      >
+        <span class="me-db-calendar-date">{{ d.label }}</span>
+        <button v-if="db.canEditContent.value && dateProp?.type === 'date'" type="button" class="me-db-icon-button me-db-calendar-add" :aria-label="m.newRow" @click="addOn(d.id, $event)"><Plus /></button>
+        <button
+          v-for="r in (byDay.get(d.id) ?? []).slice(0, max)"
+          :key="r.id"
+          type="button"
+          class="me-db-event"
+          :data-cc="db.colors(r).row"
+          :draggable="canMove"
+          :data-row-id="r.id"
+          @dragstart="dragging = { id: r.id, from: d.id }"
+          @dragend="dragging = null; overDay = null"
+          @click="db.openRow(r.id, $event)"
         >
-          <span class="me-db-calendar-date">{{ d.label }}</span>
-          <button v-if="db.canEditContent.value && dateProp.type === 'date'" type="button" class="me-db-icon-button me-db-calendar-add" :aria-label="m.newRow" @click="addOn(d.id, $event)"><Plus /></button>
-          <button
-            v-for="r in (byDay.get(d.id) ?? []).slice(0, max)"
-            :key="r.id"
-            type="button"
-            class="me-db-event"
-            :data-cc="db.colors(r).row"
-            :draggable="canMove"
-            :data-row-id="r.id"
-            @dragstart="dragging = { id: r.id, from: d.id }"
-            @dragend="dragging = null; overDay = null"
-            @click="db.openRow(r.id, $event)"
-          >
-            {{ titleOf(r) }}
-          </button>
-          <span v-if="(byDay.get(d.id)?.length ?? 0) > max" class="me-db-calendar-more">+{{ byDay.get(d.id)!.length - MAX }} {{ m.more }}</span>
-        </div>
+          {{ titleOf(r) }}
+        </button>
+        <span v-if="(byDay.get(d.id)?.length ?? 0) > max" class="me-db-calendar-more">+{{ byDay.get(d.id)!.length - MAX }} {{ m.more }}</span>
       </div>
-    </template>
+    </div>
   </div>
 </template>

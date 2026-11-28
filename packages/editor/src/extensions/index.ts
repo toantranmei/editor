@@ -4,6 +4,7 @@ import { MeiConfig, type MeiConfigStorage } from '../config'
 import { collectExtensions, type BlockDefinition } from '../define-block'
 import { BlockDrop } from './block-drop'
 import { BlockId } from './block-id'
+import { BlockMarquee } from './block-marquee'
 import { BlockSelection } from './block-selection'
 import { FileDrop } from './file-drop'
 import { MarkdownPaste } from './markdown-paste'
@@ -61,6 +62,7 @@ export function createExtensions({ blocks, undoRedo = true, ...config }: MeiExte
     MarkdownPaste,
     BlockDrop,
     BlockSelection,
+    BlockMarquee,
     UnknownBlock,
     UnknownInline,
     ...collectExtensions(blocks),

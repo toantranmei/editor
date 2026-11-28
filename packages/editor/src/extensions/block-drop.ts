@@ -1,4 +1,4 @@
-import { Extension } from '@tiptap/core'
+import { Extension, type JSONContent } from '@tiptap/core'
 import type { Node as PMNode, Slice } from '@tiptap/pm/model'
 import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
@@ -13,9 +13,25 @@ export interface BlockDropOptions {
   maxColumns: number
 }
 
+/**
+ * Dropping blocks onto a link to another page moves them into that page (Notion). Set by the block that links pages
+ * (page-block) when the host can write into another page.
+ */
+export interface PageDrop {
+  /** The page a block links to, or null when it is not a page link. */
+  pageIdOf: (node: PMNode) => string | null
+  /**
+   * Appends `blocks` to the end of page `pageId`. True once they are there: only then are they removed here, so a
+   * failed or refused write loses nothing.
+   */
+  drop: (pageId: string, blocks: JSONContent[]) => Promise<boolean>
+}
+
 export interface BlockDropStorage {
   /** True while a block is being dragged from the drag handle. */
   active: boolean
+  /** Moving blocks into a linked page; null: dropping on a page link only places blocks around it. */
+  pageDrop: PageDrop | null
 }
 
 declare module '@tiptap/core' {
@@ -24,7 +40,7 @@ declare module '@tiptap/core' {
   }
 }
 
-interface Line { left: number, top: number, width: number, height?: number, vertical?: boolean }
+interface Line { left: number, top: number, width: number, height?: number, vertical?: boolean, box?: boolean }
 
 /** Where a dragged block lands. */
 type DropTarget =
@@ -34,6 +50,8 @@ type DropTarget =
   | { kind: 'wrap', blockPos: number, side: 'left' | 'right', line: Line }
   /** Beside a column: adds a new column. */
   | { kind: 'column', pos: number, line: Line }
+  /** Onto a link to another page: moves the blocks into that page. */
+  | { kind: 'page', pageId: string, line: Line }
 
 // Interaction thresholds (behavior, not visuals).
 const SIDE_ZONE = 48 // px from a block's right edge that means "make columns"
@@ -47,8 +65,12 @@ const SCROLL_SPEED = 18 // max px per frame
 
 /** Blocks that can take children at their end when you drop with an indent. */
 const NESTABLE = ['bulletList', 'orderedList', 'taskList', 'details', 'callout']
+/** Share of a page link's height, at its top and its bottom, that still means "before / after it" (not "into it"). */
+const PAGE_EDGE = 0.25
 
-export const blockDropKey = new PluginKey('blockDrop')
+export const blockDropKey = new PluginKey<MovingRange | null>('blockDrop')
+
+interface MovingRange { from: number, to: number }
 
 const rectOf = (view: EditorView, pos: number) => {
   const dom = view.nodeDOM(pos)
@@ -126,7 +148,7 @@ export const BlockDrop = Extension.create<BlockDropOptions, BlockDropStorage>({
   },
 
   addStorage() {
-    return { active: false }
+    return { active: false, pageDrop: null }
   },
 
   addProseMirrorPlugins() {
@@ -149,11 +171,12 @@ export const BlockDrop = Extension.create<BlockDropOptions, BlockDropStorage>({
         document.body.appendChild(indicator)
       }
       indicator.classList.toggle('is-vertical', !!line.vertical)
+      indicator.classList.toggle('is-box', !!line.box)
       Object.assign(indicator.style, {
         left: `${line.left}px`,
         top: `${line.top}px`,
         width: line.vertical ? '' : `${line.width}px`,
-        height: line.vertical ? `${line.height}px` : '',
+        height: line.vertical || line.box ? `${line.height}px` : '',
       })
     }
 
@@ -165,6 +188,19 @@ export const BlockDrop = Extension.create<BlockDropOptions, BlockDropStorage>({
         return !found
       })
       return found
+    }
+
+    /**
+     * The dragged blocks may move into another page: none of them links to a page or holds a database (moving those
+     * would move the pages they own; Notion's "Move to" does that, a drop here does not).
+     */
+    const movableToPage = (view: EditorView, pageDrop: PageDrop) => {
+      let ok = true
+      view.dragging?.slice.content.descendants((n) => {
+        if (pageDrop.pageIdOf(n) || /^database/.test(n.type.name)) ok = false
+        return ok
+      })
+      return ok
     }
 
     /**
@@ -209,6 +245,13 @@ export const BlockDrop = Extension.create<BlockDropOptions, BlockDropStorage>({
         }
       }
 
+      // Over the middle of a link to another page → into that page.
+      const pageDrop = storage.pageDrop
+      const pageId = pageDrop && !isSelf && at.hit ? pageDrop.pageIdOf(block.node) : null
+      if (pageId && pageDrop && y > rect.top + rect.height * PAGE_EDGE && y < rect.bottom - rect.height * PAGE_EDGE && movableToPage(view, pageDrop)) {
+        return { kind: 'page', pageId, line: { left: rect.left, top: rect.top, width: rect.width, height: rect.height, box: true } }
+      }
+
       const { before } = at
       // Indented drop below a list/toggle/callout → nest at its end.
       if (!before && !isSelf && NESTABLE.includes(block.node.type.name) && x > rect.left + NEST_INDENT && !draggingColumns(view)) {
@@ -231,7 +274,33 @@ export const BlockDrop = Extension.create<BlockDropOptions, BlockDropStorage>({
       return e.clientY > r.top - 24 && e.clientY < r.bottom + 120 && e.clientX > r.left - 120 && e.clientX < r.right + 60
     }
 
+    /**
+     * Into another page: the blocks are written there first, then removed here, only if they are still as they were
+     * (someone may have edited them meanwhile: then both copies stay, nothing is lost).
+     */
+    const moveToPage = (view: EditorView, pageId: string) => {
+      const slice = view.dragging?.slice
+      const pageDrop = storage.pageDrop
+      const { from, to } = view.state.selection
+      view.dragging = null
+      if (!slice || slice.size === 0 || !pageDrop) return
+      const original = view.state.doc.slice(from, to).content
+      view.dispatch(view.state.tr.setMeta(blockDropKey, { from, to }).setMeta('addToHistory', false))
+      const done = (moved: boolean) => {
+        if (view.isDestroyed) return
+        const range = blockDropKey.getState(view.state) as MovingRange | null
+        const tr = view.state.tr.setMeta(blockDropKey, null)
+        if (moved && range && tr.doc.slice(range.from, range.to).content.eq(original)) {
+          tr.delete(range.from, range.to)
+          dissolveEmptyColumn(tr, tr.mapping.map(range.from))
+        }
+        view.dispatch(tr)
+      }
+      pageDrop.drop(pageId, slice.content.toJSON() as JSONContent[]).then(done, () => done(false))
+    }
+
     const moveBlock = (view: EditorView, target: DropTarget) => {
+      if (target.kind === 'page') return moveToPage(view, target.pageId)
       const slice = view.dragging?.slice
       const { from, to } = view.state.selection
       view.dragging = null
@@ -257,6 +326,13 @@ export const BlockDrop = Extension.create<BlockDropOptions, BlockDropStorage>({
       else if (target.kind === 'column' && tr.doc.resolve(tr.mapping.map(target.pos)).parent.type.name === 'columns') {
         insertAt = tr.mapping.map(target.pos)
         tr.insert(insertAt, schema.nodes.column!.create(null, slice.content))
+        // A new column: the row goes back to equal widths (Notion), no column keeps a ratio the others lack.
+        const $row = tr.doc.resolve(insertAt)
+        let offset = $row.start()
+        $row.parent.forEach((child) => {
+          if (child.attrs.widthRatio != null) tr.setNodeMarkup(offset, undefined, { ...child.attrs, widthRatio: null })
+          offset += child.nodeSize
+        })
         insertAt += 1
       }
       else {
@@ -308,8 +384,20 @@ export const BlockDrop = Extension.create<BlockDropOptions, BlockDropStorage>({
     }
 
     return [
-      new Plugin({
+      new Plugin<MovingRange | null>({
         key: blockDropKey,
+        // Blocks being moved into another page: their range, kept up to date until the page has them.
+        state: {
+          init: () => null,
+          apply: (tr, range) => {
+            const meta = tr.getMeta(blockDropKey) as MovingRange | null | undefined
+            if (meta !== undefined) return meta
+            if (!range || !tr.docChanged) return range
+            const from = tr.mapping.map(range.from, 1)
+            const to = tr.mapping.map(range.to, -1)
+            return to > from ? { from, to } : null
+          },
+        },
         // Listen on the document in the capture phase: ProseMirror ignores drag events
         // over node views (callout, image, columns...), and drops in the gutter should work too.
         view: (view) => {
