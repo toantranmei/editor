@@ -21,3 +21,6 @@ tint of their column, and a default-colored tag stays default inside a colored c
 
 Board columns, and the end of tables, lists and galleries, say "+ New page" like Notion (`m.newPage`; the toolbar
 keeps "New"); an empty column shows it as a card-sized box.
+
+A table in a column of a column layout no longer bleeds out of it (it ran under the next column): the bleed stops
+at `[data-type="column"]` (or a host's `data-me-bleed-stop`), and the table scrolls sideways inside its column.
