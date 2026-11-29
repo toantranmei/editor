@@ -133,6 +133,58 @@ describe('filter builder', () => {
   })
 })
 
+describe('filter bar (Notion)', () => {
+  it('stays hidden over saved filters and sorts until the highlighted icon shows it', async () => {
+    const { source, wrapper } = await setup(200)
+    const v = source.views.value.find(x => x.id === 'v-table')!
+    source.upsertView({ ...v, config: { ...v.config, filter: { and: [{ prop: 'estimate', op: '>=', value: 3 }, { prop: 'name', op: 'is_not_empty' }] }, sorts: [{ prop: 'estimate', dir: 'asc' }] } })
+    await settle()
+    // Saved rules: highlighted icons, no chips.
+    expect(wrapper.find('[data-filterbar]').exists()).toBe(false)
+    expect(wrapper.find('[data-tool="filter"]').classes()).toContain('is-on')
+    expect(wrapper.find('[data-tool="sort"]').classes()).toContain('is-on')
+    // The filter icon shows the chips (no builder opens); again hides them; the sort icon does the same.
+    await wrapper.find('[data-tool="filter"]').trigger('click')
+    await settle()
+    expect(wrapper.findAll('[data-filterbar] [data-chip-filter]').length).toBe(2)
+    expect(wrapper.findAll('[data-filterbar] [data-chip-sort]').length).toBe(1)
+    expect(document.body.querySelector('.me-db-popover')).toBeNull()
+    expect(wrapper.find('[data-tool="filter"]').attributes('aria-expanded')).toBe('true')
+    await wrapper.find('[data-tool="filter"]').trigger('click')
+    await settle()
+    expect(wrapper.find('[data-filterbar]').exists()).toBe(false)
+    await wrapper.find('[data-tool="sort"]').trigger('click')
+    await settle()
+    expect(wrapper.find('[data-filterbar]').exists()).toBe(true)
+    // A chip opens the builder.
+    await wrapper.find('[data-chip-filter="0"]').trigger('click')
+    await settle()
+    expect(popover().querySelector('[data-add-filter]')).not.toBeNull()
+  })
+
+  it('a view without rules: the icon opens the builder; the bar shows the new rule and stays once saved', async () => {
+    const { source, wrapper } = await setup(200)
+    expect(wrapper.find('[data-filterbar]').exists()).toBe(false)
+    await wrapper.find('[data-tool="filter"]').trigger('click')
+    await settle()
+    popover().querySelector<HTMLButtonElement>('[data-add-filter]')!.click()
+    await settle()
+    expect(wrapper.find('[data-filterbar] [data-chip-filter="0"]').exists()).toBe(true)
+    await wrapper.find('[data-draft-save]').trigger('click')
+    await settle()
+    expect(source.views.value.find(v => v.id === 'v-table')!.config.filter).toBeTruthy()
+    expect(wrapper.find('[data-filterbar] [data-chip-filter="0"]').exists()).toBe(true)
+    // Rules saved elsewhere (another viewer, a sync) do not open a hidden bar.
+    await wrapper.find('[data-tool="filter"]').trigger('click')
+    await settle()
+    expect(wrapper.find('[data-filterbar]').exists()).toBe(false)
+    const v = source.views.value.find(x => x.id === 'v-table')!
+    source.upsertView({ ...v, config: { ...v.config, sorts: [{ prop: 'estimate', dir: 'desc' }] } })
+    await settle()
+    expect(wrapper.find('[data-filterbar]').exists()).toBe(false)
+  })
+})
+
 describe('cell editing and keyboard', () => {
   async function select(wrapper: VueWrapper, row: number, colId: string) {
     const grid = wrapper.find('[role="grid"]').element as HTMLElement

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
  * Filter bar under the toolbar (Notion): a chip per sort and per filter condition (nested groups as "N rules"),
+ * shown once asked (`db.ui.filterBar`: the toolbar's filter / sort icon) or while there are unsaved changes,
  * "+ Filter", and — while the viewer has unsaved filter / sort changes — Reset and "Save for everyone".
  * Chips open the toolbar's sort / filter builder.
  */
@@ -18,7 +19,8 @@ const propOf = (id: string) => db.props.value.find(p => p.id === id)
 const items = computed<FilterNode[]>(() => (config.value.filter ? groupItems(config.value.filter) : []))
 const sorts = computed(() => config.value.sorts ?? [])
 const dirty = computed(() => !!db.draft.value)
-const shown = computed(() => items.value.length > 0 || sorts.value.length > 0 || dirty.value)
+// Hidden until asked (the toolbar's highlighted filter / sort icon, like Notion), except over unsaved changes.
+const shown = computed(() => dirty.value || (db.ui.filterBar && (items.value.length > 0 || sorts.value.length > 0)))
 
 /** "Status: Done, Doing", "Due: This week", "Estimate > 3", "Tags is empty". */
 function label(c: FilterCondition): string {
