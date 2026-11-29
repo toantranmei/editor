@@ -22,7 +22,10 @@ const dirty = computed(() => !!db.draft.value)
 // Hidden until asked (the toolbar's highlighted filter / sort icon, like Notion), except over unsaved changes.
 const shown = computed(() => dirty.value || (db.ui.filterBar && (items.value.length > 0 || sorts.value.length > 0)))
 
-/** "Status: Done, Doing", "Due: This week", "Estimate > 3", "Tags is empty". */
+/** Operators a chip shows as a plain "Name: value" (the value is what the rows have). */
+const PLAIN_OPS = new Set(['is', 'equals', 'is_any_of', 'contains', 'contains_any'])
+
+/** "Status: Done, Doing", "Due: This week", "Estimate > 3", "Tags: is empty", "Status: is not Alumni". */
 function label(c: FilterCondition): string {
   const p = propOf(c.prop)
   if (!p) return c.prop
@@ -38,7 +41,10 @@ function label(c: FilterCondition): string {
     if (p.type === 'checkbox') return x ? m.value.checked : m.value.unchecked
     return displayText({ ...p, type: p.type === 'date' ? 'text' : p.type }, x, db.valueCtx.value) || String(x)
   }).join(', ')
-  return ['=', '!=', '>', '>=', '<', '<='].includes(c.op) ? `${p.name} ${c.op} ${text}` : `${p.name}: ${text}`
+  if (['=', '!=', '>', '>=', '<', '<='].includes(c.op)) return `${p.name} ${c.op} ${text}`
+  // The plain match reads "Status: Done"; any other operator is said ("Status: is not Alumni", "Tags: contains none
+  // of …"), so a negated filter never reads like its opposite.
+  return PLAIN_OPS.has(c.op) ? `${p.name}: ${text}` : `${p.name}: ${op.toLowerCase()} ${text}`
 }
 </script>
 

@@ -162,6 +162,18 @@ describe('filter bar (Notion)', () => {
     expect(popover().querySelector('[data-add-filter]')).not.toBeNull()
   })
 
+  it('a negated filter reads as such on its chip (Company Home: "Status: is not Alumni")', async () => {
+    const { source, wrapper } = await setup(50)
+    const v = source.views.value.find(x => x.id === 'v-table')!
+    source.upsertView({ ...v, config: { ...v.config, filter: { and: [{ prop: 'status', op: 'is_not', value: 's-done' }, { prop: 'status', op: 'is', value: 's-todo' }] } } })
+    await settle()
+    await wrapper.find('[data-tool="filter"]').trigger('click')
+    await settle()
+    const chips = wrapper.findAll('[data-chip-filter]').map(c => c.text())
+    expect(chips[0]).toBe('Status: is not Done')
+    expect(chips[1]).toBe('Status: Not started')
+  })
+
   it('a view without rules: the icon opens the builder; the bar shows the new rule and stays once saved', async () => {
     const { source, wrapper } = await setup(200)
     expect(wrapper.find('[data-filterbar]').exists()).toBe(false)

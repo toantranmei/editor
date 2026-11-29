@@ -9,3 +9,6 @@ and it stays after they are saved.
 
 List rows keep each shown property whole and leave out those that do not fit on the line (they wrap and every line
 past the first is clipped), instead of squeezing every property to a sliver in a narrow column.
+
+A filter chip says its operator unless it is the plain match: "Status: is not Alumni", "Tags: does not contain …"
+(it read "Status: Alumni" for a negated filter).
