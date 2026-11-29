@@ -67,7 +67,7 @@ export const BgColor = Mark.create({
 })
 
 /** Blocks that take a whole-block color (Notion's block menu / "/red" colors). */
-export const COLORABLE_BLOCKS = ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem', 'details', 'toggleHeading']
+export const COLORABLE_BLOCKS = ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem', 'details', 'toggleHeading', 'callout']
 
 /**
  * Whole-block text/background color, stored by palette name as `blockColor` / `blockBg`.

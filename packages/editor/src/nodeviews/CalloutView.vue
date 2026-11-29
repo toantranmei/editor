@@ -43,7 +43,7 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <NodeViewWrapper ref="root" class="me-callout" :data-color="node.attrs.color">
+  <NodeViewWrapper ref="root" class="me-callout" :data-color="node.attrs.color" :data-text-color="node.attrs.blockColor || undefined">
     <div ref="pickerEl" class="me-callout-icon-wrap" contenteditable="false" :style="{ marginTop: `${iconOffset}px` }">
       <button ref="iconEl" type="button" class="me-callout-icon" :title="m.callout.change" :disabled="!editable" @click="open = !open">
         {{ node.attrs.icon }}

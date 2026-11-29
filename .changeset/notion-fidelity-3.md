@@ -1,0 +1,6 @@
+---
+'@toantranmei/editor': minor
+---
+
+Callouts take a text color (`blockColor`, like other blocks) and a `default` color: no fill, a thin border (Notion's
+default callout and a callout with a text color).
