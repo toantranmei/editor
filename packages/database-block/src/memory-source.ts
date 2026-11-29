@@ -688,6 +688,7 @@ export function createMemorySource(init: MemorySourceInit): MemorySource {
           last_edited_time: now,
           last_edited_by: userId,
           unique_id: ++uniqueId,
+          ...(initRow?.icon ? { icon: initRow.icon } : {}),
         }
         // `after: undefined` appends; `after: null` puts it first.
         rows = [...rows.slice(0, initRow?.after === undefined ? rows.length : insertAt), row, ...rows.slice(initRow?.after === undefined ? rows.length : insertAt)]

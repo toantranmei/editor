@@ -59,7 +59,7 @@ export interface DbContext {
    * `source.createRow` plus the properties' defaults (`config.default_option_id`) and the default template's
    * values (`template`: a template id, or `false` for none — pasted rows) for values not given.
    */
-  createRow: (init?: { values?: Record<string, unknown>, after?: string | null }, opts?: { template?: string | false }) => string
+  createRow: (init?: { values?: Record<string, unknown>, after?: string | null, icon?: string | null }, opts?: { template?: string | false }) => string
   /** Row templates: `source.rowTemplates` (by position) when the source has them, else the title's `config.templates`. */
   templates: ComputedRef<RowTemplate[]>
   /** Saves the whole list: with `rowTemplates`, one upsert per new or changed template and a delete per removed one. */

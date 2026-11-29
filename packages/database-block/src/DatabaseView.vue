@@ -14,6 +14,7 @@ import { createContext, DB_KEY } from './context'
 import { type DatabaseMessages, databaseMessages } from './messages'
 import { takeNewDatabase } from './new-database'
 import type { DatabaseBlockOptions, DatabaseSource, OpenMode } from './types'
+import { isImageIcon } from './util'
 import BoardView from './views/BoardView.vue'
 import CalendarView from './views/CalendarView.vue'
 import ChartView from './views/ChartView.vue'
@@ -103,6 +104,8 @@ const viewRef = ref<{ newRow?: (seg?: number, top?: boolean) => void } | null>(n
 
 // ── Title: `source.meta.title`, saved while typing (debounced) and on blur / Enter ──
 const singleView = computed(() => db.views.value.length <= 1)
+/** The database's icon before its title: its image (Notion's uploaded icons) wins over its emoji. */
+const metaIcon = computed(() => props.source.meta.value?.icon_image || props.source.meta.value?.icon || null)
 const titleShown = computed(() => (props.showTitle ?? !props.full) && db.view.value?.config.show_title !== false)
 const metaTitle = computed(() => props.source.meta.value?.title ?? '')
 const title = ref(metaTitle.value)
@@ -180,7 +183,7 @@ defineExpose({ db, view: viewRef })
   <div class="me-db" :class="{ 'is-full': full, 'is-readonly': !db.canEditContent.value, 'has-title': titleShown }" :data-view-type="type" @keydown="onUndoKey">
     <!-- Like Notion: with one view there's no tab bar; "+" (add view) follows the title and the toolbar shares its row. -->
     <div v-if="titleShown" class="me-db-header" :class="{ 'is-single': singleView }">
-      <span v-if="source.meta.value?.icon" class="me-db-icon" aria-hidden="true">{{ source.meta.value.icon }}</span>
+      <span v-if="metaIcon" class="me-db-icon" aria-hidden="true"><img v-if="isImageIcon(metaIcon)" :src="metaIcon" alt="" class="me-db-icon-image" decoding="async"><template v-else>{{ metaIcon }}</template></span>
       <input
         ref="titleInput"
         v-model="title"

@@ -1,9 +1,9 @@
 /**
- * What the views show of row pages without opening them, read with `source.rowPreview` in batches for the rows
- * being rendered and shared by the views of one block: the icon before a row's title (tables, boards, galleries,
- * lists; the row's own `icon` wins) and the card previews (page cover, page content). Asked again after the data
- * changed, at most every `REASK_MS` (an icon or a cover is set on the row's page, which the database's `version`
- * does not follow; old answers stay on screen meanwhile).
+ * What the views show of row pages. The icon before a row's title (tables, boards, galleries, lists) is row data
+ * (`Row.icon`, read with the rows, so it changes with them and costs no request). The card previews (page cover,
+ * page content) come from the row's page: read with `source.rowPreview` in batches for the cards being rendered,
+ * shared by the views of one block, and asked again after the data changed, at most every `REASK_MS` (a cover is set
+ * on the row's page, which the database's `version` does not follow; old answers stay on screen meanwhile).
  */
 import { shallowReactive, watch } from 'vue'
 import type { DatabaseSource, Row, RowPreview, View } from './types'
@@ -57,11 +57,10 @@ export function rowPreviewReader(source: DatabaseSource, report: (error: unknown
     return cache.get(id) ?? undefined
   }
 
-  /** The icon to show before `row`'s title in `view` (`show_page_icon`, default on), or null. */
+  /** The icon to show before `row`'s title in `view` (`show_page_icon`, default on), or null: the row's own. */
   function icon(view: View | undefined, row: Row | undefined): string | null {
     if (!row || view?.config.show_page_icon === false) return null
-    if (row.icon) return row.icon
-    return preview(row.id)?.icon ?? null
+    return row.icon || null
   }
   return { preview, icon }
 }

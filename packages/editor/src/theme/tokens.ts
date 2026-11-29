@@ -434,8 +434,12 @@ export const component = {
     toolbarGap: r('space.2'),
     toolbarButtonActive: r('color.accent'),
     searchWidth: '180px',
+    /** The view tabs keep at least this width beside the toolbar (it wraps below them when there is no room). */
+    tabsMinWidth: '120px',
     /** List view: widest a property gets on the right of a row (it truncates). */
     listPropMaxWidth: '200px',
+    /** An image icon inside text (a row's or the database's, static render and title): as tall as the text. */
+    iconImageSize: '1.1em',
     /** Table. Row/header heights are also read by the virtualizer (px). */
     rowHeight: '33px',
     headerHeight: '33px',

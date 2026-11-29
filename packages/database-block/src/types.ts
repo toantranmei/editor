@@ -367,13 +367,16 @@ export interface Row {
    * the cell (`computed` keeps the plain text, which sorts, filters and copies use).
    */
   styled?: Record<string, StyledText>
-  /** The row page's icon (an emoji, or an image URL), shown before the title when the view's `show_page_icon` is on. */
+  /**
+   * The row page's icon (an emoji, or an image URL), shown before the title when the view's `show_page_icon` is on.
+   * Row data: the views read no other icon (a source keeps it with the row and returns it with the rows).
+   */
   icon?: string | null
 }
 
 /** What `source.rowPreview` tells about a row page (card previews). Every field is optional. */
 export interface RowPreview {
-  /** The page's icon: an emoji, or an image URL (shown before the title when the row has no `icon` of its own). */
+  /** @deprecated Not read since 0.7: a row's icon is `Row.icon`, returned with the rows. */
   icon?: string | null
   /** URL of the page's cover image (Card preview → Page cover). */
   cover?: string | null
@@ -428,8 +431,11 @@ export type FormulaCheck = { ok: true, type?: 'number' | 'string' | 'boolean' | 
 export interface FormulaCellError { message: string, start?: number, end?: number, code?: string, propId?: string }
 
 export interface DatabaseSource {
-  /** `locked`: Lock database — properties, views and layout can't change (data still can). */
-  meta: Ref<{ title: string, icon?: string | null, locked?: boolean } | undefined>
+  /**
+   * `locked`: Lock database — properties, views and layout can't change (data still can). `icon_image`: an image icon
+   * (a URL, e.g. Notion's uploaded icons), shown instead of the emoji `icon`.
+   */
+  meta: Ref<{ title: string, icon?: string | null, icon_image?: string | null, locked?: boolean } | undefined>
   props: Ref<Prop[]>
   views: Ref<View[]>
   version: Ref<number>
@@ -446,13 +452,15 @@ export interface DatabaseSource {
   sql?: (query: string) => Promise<{ columns: string[], rows: unknown[][] } | { error: string }>
 
   setCell: (rowId: string, propId: string, value: unknown) => void
-  createRow: (init?: { values?: Record<string, unknown>, after?: string | null }) => string
+  /** `icon`: the new row page's icon (row data; a duplicate keeps the row's). Older sources ignore it. */
+  createRow: (init?: { values?: Record<string, unknown>, after?: string | null, icon?: string | null }) => string
   deleteRows: (ids: string[]) => void
   moveRow: (rowId: string, after: string | null, before: string | null) => void
   upsertProp: (prop: Prop) => void
   deleteProp: (id: string) => void
   upsertView: (view: View) => void
   deleteView: (id: string) => void
+  /** Picking an emoji (`icon`) replaces an image icon too: the source clears its `icon_image`. */
   setMeta: (meta: { title?: string, icon?: string | null, locked?: boolean }) => void
   /**
    * Opens a row. `mode` is the view's "Open pages in" setting (`config.open_in`, default `side_peek`), passed since

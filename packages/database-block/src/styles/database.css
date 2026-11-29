@@ -60,7 +60,12 @@
     min-width: 0;
     border-bottom: var(--me-border-width-thin) solid var(--me-database-border);
     container-type: inline-size;
+    /* A narrow database (one in a 1/4 column: Notion's Support Desk "Dashboard"): the toolbar goes to a line of its
+       own below the tabs, which keep at least `tabsMinWidth`; before, the toolbar took the whole row and the tabs
+       (min-width 0) shrank to nothing. Wide ones keep one line: the tabs take the room the toolbar leaves. */
+    flex-wrap: wrap;
   }
+  .me-db-topbar > .me-db-tabs { flex: 1 1 0; min-width: min(100%, var(--me-database-tabs-min-width)); }
   /* Tabs stay on one line and scroll sideways (no scrollbar), like Notion's view bar. */
   .me-db-tabs {
     display: flex;
@@ -533,6 +538,8 @@
   .me-db-row-icon { display: inline-block; flex: none; width: var(--me-font-size-md); margin-right: var(--me-space-2); font-size: var(--me-font-size-md); line-height: 1; text-align: center; vertical-align: text-bottom; }
   .me-db-row-icon.is-image { height: var(--me-font-size-md); border-radius: var(--me-database-radius); object-fit: cover; }
   .me-db-list-open .me-db-row-icon { margin-right: 0; }
+  /* An image icon inside an icon span (static render, the database title): the size of the text around it. */
+  .me-db-row-icon-image, .me-db-icon-image, .me-db-link-icon-image { width: var(--me-database-icon-image-size); height: var(--me-database-icon-image-size); border-radius: var(--me-database-radius); object-fit: contain; vertical-align: text-bottom; }
   .me-db-subtoggle { flex: none; margin-right: var(--me-space-1); }
   .me-db-tr.is-child .me-db-td.is-first { padding-left: calc(var(--me-space-8) + var(--me-space-2)); }
   .me-db-tr.is-child .me-db-td { background-color: var(--me-db-cc-bg, var(--me-database-calendar-outside-bg)); }

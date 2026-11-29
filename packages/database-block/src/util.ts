@@ -170,12 +170,13 @@ export function coverImage(value: unknown): string | null {
   return img?.url ?? null
 }
 
-/** Copies every writable value (not formulas, rollups, created_* …) of each row into a new row right after it. */
+/** Copies every writable value (not formulas, rollups, created_* …) and the page icon of each row into a new row
+ * right after it. */
 export function duplicateRows(db: { props: { value: Prop[] }, source: DatabaseSource }, rows: Row[]): void {
   const keep = new Set(db.props.value.filter(p => !isReadOnly(p.type)).map(p => p.id))
   for (const row of [...rows].reverse()) {
     const values = Object.fromEntries(Object.entries(row.values).filter(([k, v]) => keep.has(k) && v !== null && v !== undefined))
-    db.source.createRow({ values, after: row.id })
+    db.source.createRow({ values, after: row.id, ...(row.icon ? { icon: row.icon } : {}) })
   }
 }
 
