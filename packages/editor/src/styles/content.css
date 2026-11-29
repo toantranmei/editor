@@ -376,6 +376,7 @@
   .me-breadcrumb-item { display: inline-flex; align-items: center; gap: var(--me-space-2); color: inherit; text-decoration: none; }
   a.me-breadcrumb-item:hover { color: var(--me-color-text); text-decoration: underline; }
   .me-breadcrumb-item[aria-current="page"] { color: var(--me-color-text); }
+  .me-breadcrumb-icon-image { width: var(--me-font-size-md); height: var(--me-font-size-md); border-radius: var(--me-radius-sm); object-fit: contain; vertical-align: text-bottom; }
   .me-breadcrumb-sep,
   .me-breadcrumb-empty { color: var(--me-color-text-faint); }
 
@@ -537,6 +538,8 @@
   .me-content .me-mention:hover, .me-content .me-mention.is-open { background: var(--me-mention-hover-bg); }
     .me-content .me-mention--page { background: none; text-decoration: underline; text-decoration-color: var(--me-mention-page-underline); text-underline-offset: var(--me-space-1); }
   .me-content .me-mention-icon { align-self: center; color: var(--me-color-text-muted); }
+  .me-content .me-mention-icon-image { width: var(--me-icon-size); height: var(--me-icon-size); border-radius: var(--me-radius-sm); object-fit: contain; }
+  .me-content .me-mention-emoji { line-height: 1; }
   .me-content .me-mention-avatar {
     display: inline-block;
     align-self: center;

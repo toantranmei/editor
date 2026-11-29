@@ -47,6 +47,11 @@ export interface MentionOptions {
   onRemind: ((reminder: MentionReminder | null, value: DateValue) => void) | null
   /** "Learn about reminders" link in the date picker (hidden when not set). */
   reminderHelpUrl: string | null
+  /**
+   * The icon of a mentioned page: an emoji, or an image URL (`/…` or http(s)); none: the default page icon. Read when
+   * the chip renders (reactive reads inside it update the chip). The static renderer uses `resolveLink`'s `icon`.
+   */
+  pageIcon: ((pageId: string) => string | null | undefined) | null
 }
 
 /** All reminders in a document, for scheduling notifications server-side. */
@@ -95,7 +100,7 @@ function dateItems(query: string, labels: { today: string, tomorrow: string, yes
 /** `@` mentions of people, pages and dates. */
 export const MentionNode = Mention.extend<MentionOptions & Record<string, any>>({
   addOptions() {
-    return { ...this.parent?.(), search: null, onClick: null, onRemind: null, reminderHelpUrl: null }
+    return { ...this.parent?.(), search: null, onClick: null, onRemind: null, reminderHelpUrl: null, pageIcon: null }
   },
 
   addAttributes() {

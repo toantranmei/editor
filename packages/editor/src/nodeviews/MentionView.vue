@@ -15,6 +15,7 @@ import { type DateValue, formatDateValue, reminderTime } from '../date-utils'
 import type { MentionItem, MentionOptions } from '../extensions/mention'
 import { readTokenPx } from '../theme/read'
 import { safeUrl } from '../safe-url'
+import { iconImageSrc } from '../render/html'
 
 const props = defineProps(nodeViewProps)
 
@@ -64,6 +65,9 @@ function position() {
 /** Link and avatar from the document, only if safe (never `javascript:`). */
 const href = computed(() => safeUrl(props.node.attrs.href))
 const avatar = computed(() => safeUrl(props.node.attrs.avatar, 'image'))
+/** A page mention's icon from the host (`pageIcon`): an image, else an emoji, else the default page icon. */
+const pageIcon = computed(() => (kind.value === 'page' && props.node.attrs.id ? options.value.pageIcon?.(String(props.node.attrs.id)) ?? null : null))
+const pageIconImage = computed(() => iconImageSrc(pageIcon.value))
 
 function onClick(e: MouseEvent) {
   if (!props.editor.isEditable) {
@@ -174,6 +178,8 @@ onBeforeUnmount(() => {
       @click="onClick"
     >
       <img v-if="kind === 'user' && avatar" class="me-mention-avatar" :src="avatar" alt="">
+      <img v-else-if="pageIconImage" class="me-mention-icon me-mention-icon-image" :src="pageIconImage" alt="">
+      <span v-else-if="pageIcon" class="me-mention-icon me-mention-emoji" aria-hidden="true">{{ pageIcon }}</span>
       <FileText v-else-if="kind === 'page'" class="me-mention-icon" />
       <span>{{ kind === 'page' ? '' : '@' }}{{ label }}</span>
     </span>

@@ -3,6 +3,7 @@ import { blockNodeView } from '../nodeviews/renderer'
 import BreadcrumbView from '../nodeviews/BreadcrumbView.vue'
 
 /** One page on the path to the current page (root first, the current page last). */
+/** `icon`: an emoji, or an image URL (shown as the image). */
 export interface BreadcrumbItem { id: string, title: string, icon?: string | null, href?: string | null }
 
 export interface BreadcrumbOptions {

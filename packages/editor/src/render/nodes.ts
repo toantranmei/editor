@@ -196,7 +196,9 @@ export const builtinNodes: Record<string, NodeRenderer> = {
     const path = st(ctx).breadcrumb?.() ?? []
     if (!path.length) return ''
     const items = path.map((item, index) => {
-      const label = `${item.icon ? `<span class="me-breadcrumb-icon">${escapeHtml(item.icon)}</span>` : ''}${escapeHtml(item.title || ctx.messages.breadcrumb.untitled)}`
+      const image = iconImageSrc(item.icon)
+      const icon = image ? `<img class="me-breadcrumb-icon-image"${attr('src', image)} alt="">` : escapeHtml(item.icon ?? '')
+      const label = `${item.icon ? `<span class="me-breadcrumb-icon">${icon}</span>` : ''}${escapeHtml(item.title || ctx.messages.breadcrumb.untitled)}`
       const href = ctx.safeUrl(item.href, 'link')
       const current = index === path.length - 1 ? ' aria-current="page"' : ''
       return `${index ? '<span class="me-breadcrumb-sep" aria-hidden="true">/</span>' : ''}`
@@ -308,8 +310,15 @@ export const builtinNodes: Record<string, NodeRenderer> = {
     const label = String(a.label ?? a.id ?? '')
     const target = ctx.options.mentionHref ? ctx.options.mentionHref({ id: String(a.id ?? ''), label: a.label, kind, href: a.href }) : a.href
     const href = ctx.safeUrl(target, 'link')
+    // A page's icon from `resolveLink` (an image, else an emoji), else the default page icon.
+    const pageIcon = kind === 'page' && a.id && ctx.options.resolveLink ? ctx.options.resolveLink(String(a.id))?.icon : null
+    const pageImage = iconImageSrc(pageIcon)
     const lead = kind === 'page'
-      ? ctx.icon('fileText').replace('class="lucide"', 'class="lucide me-mention-icon"')
+      ? pageImage
+        ? `<img class="me-mention-icon me-mention-icon-image"${attr('src', pageImage)} alt="" loading="lazy">`
+        : pageIcon
+          ? `<span class="me-mention-icon me-mention-emoji" aria-hidden="true">${escapeHtml(pageIcon)}</span>`
+          : ctx.icon('fileText').replace('class="lucide"', 'class="lucide me-mention-icon"')
       : (() => {
           const avatar = ctx.safeUrl(a.avatar, 'media')
           return avatar ? `<img class="me-mention-avatar"${attr('src', avatar)} alt="" loading="lazy">` : ''
