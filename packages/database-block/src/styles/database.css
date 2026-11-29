@@ -913,12 +913,13 @@
   }
   .me-db-list-item.is-group { border-bottom: 0; }
   .me-db-list-item:hover { background: var(--me-database-hover-bg); }
-  /* Notion's list: the title takes the room on the left; the properties sit compact on the right, each in a box
-     that truncates, on one line of the row's height. */
+  /* Notion's list: the title takes the room on the left; the properties sit compact on the right, each whole (a long
+     text truncates in its box), on one line of the row's height. Those that do not fit are left out, never squeezed
+     into slivers: the properties wrap, and every line past the first is clipped. */
   .me-db-list-open { display: flex; flex: 1 1 0; align-items: center; gap: var(--me-space-3); min-width: 0; height: 100%; text-align: left; }
   .me-db-list-title { overflow: hidden; font-weight: var(--me-font-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
-  .me-db-list-props { display: flex; flex: 0 1 auto; align-items: center; justify-content: flex-end; gap: var(--me-space-3); min-width: 0; max-width: 60%; overflow: hidden; color: var(--me-database-muted-color); font-size: var(--me-font-size-xs); white-space: nowrap; }
-  .me-db-list-prop { display: inline-flex; flex: 0 1 auto; align-items: center; min-width: 0; max-width: var(--me-database-list-prop-max-width); overflow: hidden; }
+  .me-db-list-props { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-content: flex-start; align-items: center; justify-content: flex-end; gap: 0 var(--me-space-3); min-width: 0; max-width: 60%; height: calc(var(--me-database-tag-height) + var(--me-space-1)); overflow: hidden; color: var(--me-database-muted-color); font-size: var(--me-font-size-xs); white-space: nowrap; }
+  .me-db-list-prop { display: inline-flex; flex: 0 0 auto; align-items: center; height: calc(var(--me-database-tag-height) + var(--me-space-1)); max-width: var(--me-database-list-prop-max-width); overflow: hidden; }
   .me-db-list-prop > .me-db-value { flex-wrap: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .me-db-list-prop .me-db-text, .me-db-list-prop .me-db-link { overflow: hidden; text-overflow: ellipsis; }
   .me-db-list-item.is-child { padding-left: calc(var(--me-space-2) + var(--me-space-8) * var(--me-db-depth, 1)); }

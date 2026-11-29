@@ -1,5 +1,7 @@
 // The list view like Notion's: the title on the left (it takes the room), the properties compact on the right, each
 // in its own box that truncates (`.me-db-list-prop`, its text as a tooltip), on one row of the list's height.
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
@@ -36,5 +38,25 @@ describe('list view', () => {
     expect(boxes.length).toBe(2)
     expect(boxes[0]!.attributes('title')).toBe('A long note that Notion cuts with an ellipsis')
     expect(boxes[0]!.attributes('data-prop-id')).toBe('notes')
+  })
+})
+
+describe('list view layout', () => {
+  // jsdom has no layout: the rules that make it are pinned. Support Desk's lists in a column showed twenty
+  // properties squeezed to two letters each; Notion shows the ones that fit, whole.
+  const css = readFileSync(resolve(__dirname, '../src/styles/database.css'), 'utf8')
+  const rule = (selector: string) => {
+    const at = css.indexOf(`  ${selector} {`)
+    expect(at, selector).toBeGreaterThan(-1)
+    return css.slice(at, css.indexOf('}', at))
+  }
+  it('keeps each property whole and leaves out those that do not fit', () => {
+    const props = rule('.me-db-list-props')
+    expect(props).toContain('flex-wrap: wrap')
+    expect(props).toContain('overflow: hidden')
+    expect(props).toMatch(/height: calc\(var\(--me-database-tag-height\)/)
+    const prop = rule('.me-db-list-prop')
+    expect(prop).toContain('flex: 0 0 auto')
+    expect(prop).not.toContain('min-width: 0')
   })
 })
