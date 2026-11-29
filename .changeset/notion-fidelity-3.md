@@ -13,3 +13,6 @@ renderer.
 Groups may carry a `total` (rows of the whole database): "Hide empty groups" hides only the groups no row of the
 database is in, so a board keeps the columns its filter empties (Notion's). The memory source gives every value of
 the database as a group.
+
+List view like Notion's: the title takes the room on the left, the properties sit compact on the right, each in a
+box that truncates (its text as a tooltip), on one line (token `database.listPropMaxWidth`).

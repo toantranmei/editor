@@ -434,6 +434,8 @@ export const component = {
     toolbarGap: r('space.2'),
     toolbarButtonActive: r('color.accent'),
     searchWidth: '180px',
+    /** List view: widest a property gets on the right of a row (it truncates). */
+    listPropMaxWidth: '200px',
     /** Table. Row/header heights are also read by the virtualizer (px). */
     rowHeight: '33px',
     headerHeight: '33px',

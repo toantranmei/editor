@@ -14,6 +14,7 @@ import { useSubItems } from '../sub-items'
 import type { Row } from '../types'
 import { useRowStore } from '../use-rows'
 import { cellValue, cssPx, isEmptyValue, pageIcon } from '../util'
+import { displayText } from '../values'
 
 defineProps<{ full?: boolean }>()
 const db = useDb()
@@ -166,7 +167,9 @@ function newRow(e: MouseEvent) {
           </button>
           <span class="me-db-list-props">
             <template v-for="p in shown" :key="p!.id">
-              <CellValue v-if="p!.type === 'button' || !isEmptyValue(cellValue(it.row, p!))" :prop="p!" :value="cellValue(it.row, p!)" :row="it.row" compact />
+              <span v-if="p!.type === 'button' || !isEmptyValue(cellValue(it.row, p!))" class="me-db-list-prop" :data-prop-id="p!.id" :title="displayText(p!, cellValue(it.row, p!), db.valueCtx.value) || undefined">
+                <CellValue :prop="p!" :value="cellValue(it.row, p!)" :row="it.row" compact />
+              </span>
             </template>
           </span>
         </template>
