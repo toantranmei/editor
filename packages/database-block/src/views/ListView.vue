@@ -13,7 +13,7 @@ import type { Item } from '../row-store'
 import { useSubItems } from '../sub-items'
 import type { Row } from '../types'
 import { useRowStore } from '../use-rows'
-import { cellValue, cssPx, isEmptyValue, pageIcon } from '../util'
+import { cellValue, cssPx, isEmptyValue } from '../util'
 import { displayText } from '../values'
 
 defineProps<{ full?: boolean }>()
@@ -160,7 +160,7 @@ function newRow(e: MouseEvent) {
           </button>
           <span v-else-if="sub.nested.value" class="me-db-subtoggle-space" />
           <button type="button" class="me-db-list-open me-db-list-row" :data-row-id="it.row.id" :data-cc="db.colors(it.row).row" @click="db.openRow(it.row.id, $event)">
-            <RowIcon v-if="pageIcon(db.view.value, it.row)" :icon="pageIcon(db.view.value, it.row)!" />
+            <RowIcon v-if="db.rowIcon(it.row)" :icon="db.rowIcon(it.row)!" />
             <FileText v-else-if="db.view.value?.config.show_page_icon !== false" class="me-db-menu-icon" />
             <span class="me-db-list-title">{{ title ? String(cellValue(it.row, title) ?? '') || m.untitled : m.untitled }}</span>
             <span v-if="!sub.nested.value && sub.parentTitle(it.row)" class="me-db-parent-label" :title="m.parentItem"><CornerDownRight />{{ sub.parentTitle(it.row) }}</span>

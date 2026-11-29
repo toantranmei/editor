@@ -27,7 +27,7 @@ import type { Item } from '../row-store'
 import { toTsv, parseTsv } from '../tsv'
 import type { Prop, Row, SelectOption } from '../types'
 import { useRowStore } from '../use-rows'
-import { cellValue, cssPx, duplicateRows, isReadOnly, pageIcon } from '../util'
+import { cellValue, cssPx, duplicateRows, isReadOnly } from '../util'
 import { displayText, optionById, parseText } from '../values'
 
 const props = withDefaults(defineProps<{ full?: boolean }>(), { full: false })
@@ -1137,7 +1137,7 @@ defineExpose({ sel, checked, startEdit, pasteMatrix, store, rowVirtualizer, colV
                     >
                       <ChevronDown v-if="isExpanded(r.row.id)" /><ChevronRight v-else />
                     </button>
-                    <RowIcon v-if="sl.col === 0 && cols[0]?.type === 'title' && pageIcon(db.view.value, r.row)" :icon="pageIcon(db.view.value, r.row)!" />
+                    <RowIcon v-if="sl.col === 0 && cols[0]?.type === 'title' && db.rowIcon(r.row)" :icon="db.rowIcon(r.row)!" />
                     <CellValue v-if="cols[sl.col]" :prop="cols[sl.col]!" :value="valueAt(r.row, sl.col)" :row="r.row" />
                     <span v-if="sl.col === 0 && parentTitle(r.row)" class="me-db-parent-label is-cell" :title="m.parentItem"><CornerDownRight />{{ parentTitle(r.row) }}</span>
                     <button

@@ -1,3 +1,4 @@
+import { iconImageSrc } from '@toantranmei/editor/render'
 import type { BlockRenderers, NodeRenderer, RenderBlock } from '@toantranmei/editor/render'
 import { pageMessages } from './messages'
 import type { PageBlockOptions } from './types'
@@ -23,9 +24,12 @@ export function pageLinkRenderers(options: Partial<RenderOptions> = {}): BlockRe
     const missing = !resolved
     const title = resolved?.title?.trim() || ''
     const label = missing ? m.notFound : title || m.untitled
+    const image = missing ? null : iconImageSrc(resolved.icon)
     const icon = missing
       ? ctx.icon('fileQuestion')
-      : resolved.icon ? `<span class="me-page-link-emoji">${ctx.escape(resolved.icon)}</span>` : ctx.icon('fileText')
+      : image
+        ? `<img class="me-page-link-image"${ctx.attr('src', image)} alt="">`
+        : resolved.icon ? `<span class="me-page-link-emoji">${ctx.escape(resolved.icon)}</span>` : ctx.icon('fileText')
     const cls = `me-page-link${missing ? ' is-missing' : ''}`
     const row = `<span class="me-page-link-icon" aria-hidden="true">${icon}</span><span class="me-page-link-title${missing || !title ? ' is-muted' : ''}">${ctx.escape(label)}</span>`
     const aria = ctx.attr('aria-label', m.openPage.replace('{title}', label))

@@ -274,3 +274,13 @@ describe('page link colors', () => {
     expect(editor.getHTML()).toContain('data-bg-color="gray"')
   })
 })
+
+describe('page link image icons', () => {
+  it('shows a page icon that is an image URL as an image', async () => {
+    const a = fakeAdapter()
+    a.page('p1').value = { title: 'Logo', icon: 'https://example.com/logo.png' }
+    const { wrapper } = setup(a, linkDoc('p1'))
+    await flushPromises()
+    expect(wrapper.find('[data-type="page-link"] img.me-page-link-image').attributes('src')).toBe('https://example.com/logo.png')
+  })
+})

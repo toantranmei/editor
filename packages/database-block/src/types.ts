@@ -373,6 +373,8 @@ export interface Row {
 
 /** What `source.rowPreview` tells about a row page (card previews). Every field is optional. */
 export interface RowPreview {
+  /** The page's icon: an emoji, or an image URL (shown before the title when the row has no `icon` of its own). */
+  icon?: string | null
   /** URL of the page's cover image (Card preview → Page cover). */
   cover?: string | null
   /** First image of the page content (Card preview → Page content; wins over `text`). */

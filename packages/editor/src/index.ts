@@ -32,6 +32,7 @@ export { collectExtensions, defineBlock, type BlockDefinition, type BlockSpec } 
 export * from './blocks'
 export { ContentError, sanitizeContent, unwrapUnknown, wrapUnknown, type ContentIssue } from './content'
 export { isSameOrigin, isWebUrl, safeUrl, type DataUrlPolicy } from './safe-url'
+export { iconImageSrc } from './render/html'
 export { GLOBAL_BLOCKS_KEY, GLOBAL_TOKENS_KEY } from './plugin-key'
 export { TableOfContents } from './extensions/toc'
 export { MathBlock, MathInline } from './extensions/math'

@@ -19,7 +19,7 @@ export type {
   BlockRenderers, JSONMark, KatexLike, MarkRenderer, MentionTarget, NodeRenderer, RenderBlock, RenderContext,
   RenderOptions, ResolvedLink, UrlKind,
 } from './types'
-export { attr, escapeHtml, safeUrl } from './html'
+export { attr, escapeHtml, iconImageSrc, safeUrl } from './html'
 export { highlightCode } from './highlight'
 export { DEFAULT_EMBED_HOSTS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, toEmbedUrl } from '../extensions/embed-url'
 export { BUTTON_ACTION_TYPES, validButtonActions, type ButtonAction, type ButtonActionType, type ButtonActionValue } from '../extensions/button-actions'

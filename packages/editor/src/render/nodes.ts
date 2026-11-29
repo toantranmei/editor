@@ -4,7 +4,7 @@ import { columnTracks } from '../extensions/column-tracks'
 import { EMBED_SANDBOX, embedHostAllowed, toEmbedUrl } from '../extensions/embed-url'
 import { HTML_MAX_HEIGHT, HTML_MIN_HEIGHT, htmlBlockDocument } from '../extensions/html-document'
 import { highlightCode } from './highlight'
-import { attr, escapeHtml, isExternal } from './html'
+import { attr, escapeHtml, iconImageSrc, isExternal } from './html'
 import type { RenderState } from './index'
 import type { MarkRenderer, NodeRenderer, RenderContext } from './types'
 
@@ -213,8 +213,10 @@ export const builtinNodes: Record<string, NodeRenderer> = {
 
   callout: (node, ctx) => {
     const icon = typeof node.attrs?.icon === 'string' ? node.attrs.icon : '💡'
+    const image = iconImageSrc(icon)
+    const shown = image ? `<img class="me-callout-icon-image"${attr('src', image)} alt="">` : escapeHtml(icon)
     return `<div class="me-callout" data-type="callout"${attr('data-color', color(node.attrs?.color) ?? 'gray')}${ctx.blockAttrs(node)}>`
-      + `<div class="me-callout-icon-wrap"><span class="me-callout-icon">${escapeHtml(icon)}</span></div>`
+      + `<div class="me-callout-icon-wrap"><span class="me-callout-icon">${shown}</span></div>`
       + `<div class="me-callout-content">${ctx.children(node)}</div></div>`
   },
 

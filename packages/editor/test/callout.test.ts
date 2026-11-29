@@ -16,7 +16,7 @@ afterEach(() => {
 const p = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })
 const doc = (attrs: Record<string, unknown>) => ({ type: 'doc', content: [{ type: 'callout', attrs, content: [p('Hi')] }] })
 
-function mount(content: object) {
+function mount(content: object | string) {
   const element = document.createElement('div')
   document.body.append(element)
   const editor = new Editor({ element, content, extensions: createExtensions({ blocks: [text, ...defaultBlocks] }) })
@@ -40,5 +40,18 @@ describe('callout colors', () => {
     expect(html).toContain('data-color="default"')
     expect(html).toContain('data-text-color="green"')
     expect(renderHTML(doc({ icon: '💡', color: 'green' }), { wrap: false })).not.toContain('data-text-color')
+  })
+})
+
+describe('callout image icons', () => {
+  const src = '/api/v1/files/0192f0c0-0000-7000-8000-000000000000'
+  it('an icon that is an image URL (Notion uploaded icons) shows as an image, in the editor and the static renderer', () => {
+    const html = renderHTML(doc({ icon: src, color: 'gray' }), { wrap: false })
+    expect(html).toContain(`<img class="me-callout-icon-image" src="${src}" alt="">`)
+    expect(renderHTML(doc({ icon: 'https://example.com/i.png' }), { wrap: false })).toContain('src="https://example.com/i.png"')
+    // Anything else stays text (escaped), unsafe URLs too.
+    expect(renderHTML(doc({ icon: 'javascript:alert(1)' }), { wrap: false })).not.toContain('<img')
+    const { editor } = mount(doc({ icon: src, color: 'gray' }))
+    expect(editor.getJSON().content![0]!.attrs?.icon).toBe(src)
   })
 })

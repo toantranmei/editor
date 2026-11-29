@@ -1,8 +1,9 @@
 import { computed, type ComputedRef, inject, type InjectionKey, reactive, type Ref, ref, shallowReactive, watch } from 'vue'
 import type { DatabaseMessages } from './messages'
-import type { Automation, DatabaseBlockOptions, DatabaseSource, FilterGroup, OpenMode, Prop, Row, RowQuery, RowTemplate, Sort, View, ViewConfig, ViewDraft } from './types'
+import type { Automation, DatabaseBlockOptions, DatabaseSource, FilterGroup, OpenMode, Prop, Row, RowPreview, RowQuery, RowTemplate, Sort, View, ViewConfig, ViewDraft } from './types'
 import { type ActionEnv, runActions, runActionsNow, stepsForSave, triggered, type TriggerEvent } from './actions'
 import { colorsOf, type RowColors } from './colors'
+import { rowPreviewReader } from './row-icons'
 import { localDraftStore } from './drafts'
 import { withHistory } from './history'
 import { normalizeFilter } from './filters'
@@ -85,6 +86,13 @@ export interface DbContext {
   resetDraft: () => void
   /** Conditional colors of a row in the current view (`config.colors`). */
   colors: (row: Row) => RowColors
+  /**
+   * The icon before a row's title in the current view (`show_page_icon`): the row's `icon`, else its page's from
+   * `source.rowPreview` (batched for the rows rendered); null for none.
+   */
+  rowIcon: (row: Row | undefined) => string | null
+  /** A row page's preview from `source.rowPreview` (batched, shared by the views); undefined until it arrives. */
+  rowPreview: (rowId: string) => RowPreview | undefined
   /** Undo / redo of the data writes made through this block. */
   undo: () => void
   redo: () => void
@@ -296,6 +304,7 @@ export function createContext(input: {
 
   const openMode = computed<OpenMode>(() => view.value?.config.open_in ?? 'side_peek')
 
+  const previews = rowPreviewReader(input.source, report)
   const ctx: DbContext = {
     source,
     databaseId: input.databaseId,
@@ -483,6 +492,8 @@ export function createContext(input: {
       })).catch(report)
     },
     colors: row => colorsOf(view.value?.config.colors, props.value, row),
+    rowIcon: row => previews.icon(view.value, row),
+    rowPreview: id => previews.preview(id),
     undo: history.undo,
     redo: history.redo,
     canUndo: history.canUndo,

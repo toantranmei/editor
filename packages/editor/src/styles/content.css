@@ -100,6 +100,7 @@
     line-height: 1;
   }
   .me-callout-icon:hover { background: var(--me-color-hover); }
+  .me-callout-icon-image { display: block; width: var(--me-callout-icon-size); height: var(--me-callout-icon-size); object-fit: contain; }
   .me-callout-content { flex: 1; min-width: 0; }
   .me-callout-picker { position: absolute; top: calc(var(--me-callout-icon-box) + var(--me-space-2)); left: 0; z-index: 30; width: var(--me-callout-picker-width); }
   .me-emoji-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--me-space-1); }

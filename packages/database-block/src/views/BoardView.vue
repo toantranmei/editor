@@ -15,7 +15,7 @@ import { useSubItems } from '../sub-items'
 import { fmt } from '../messages'
 import type { Row } from '../types'
 import { useRowStore } from '../use-rows'
-import { cellValue, isEmptyValue, isReadOnly, pageIcon } from '../util'
+import { cellValue, isEmptyValue, isReadOnly } from '../util'
 import { newOption, optionById } from '../values'
 
 defineProps<{ full?: boolean }>()
@@ -183,7 +183,7 @@ const loadMore = (key: string | null | undefined) => (limits.value = { ...limits
         >
           <CardCover v-if="coverOf(row)" :cover="coverOf(row)!" />
           <span v-if="!sub.nested.value && sub.parentTitle(row)" class="me-db-parent-label" :title="m.parentItem"><CornerDownRight />{{ sub.parentTitle(row) }}</span>
-          <span class="me-db-card-title"><RowIcon v-if="pageIcon(db.view.value, row)" :icon="pageIcon(db.view.value, row)!" />{{ titleOf(row) }}</span>
+          <span class="me-db-card-title"><RowIcon v-if="db.rowIcon(row)" :icon="db.rowIcon(row)!" />{{ titleOf(row) }}</span>
           <span v-if="shown.length" class="me-db-card-props" :class="{ 'is-compact': compact }">
             <template v-for="p in shown" :key="p!.id">
               <CellValue v-if="p!.type === 'button' || !isEmptyValue(cellValue(row, p!))" :prop="p!" :value="cellValue(row, p!)" :row="row" compact />
@@ -196,7 +196,7 @@ const loadMore = (key: string | null | undefined) => (limits.value = { ...limits
           </button>
           <template v-if="openSubs.has(row.id)">
             <button v-for="c in subsOf(row)" :key="c.id" type="button" class="me-db-card-sub" :data-sub-row-id="c.id" @click="db.openRow(c.id, $event)">
-              <RowIcon v-if="pageIcon(db.view.value, c)" :icon="pageIcon(db.view.value, c)!" /><span class="me-db-card-sub-title">{{ titleOf(c) }}</span>
+              <RowIcon v-if="db.rowIcon(c)" :icon="db.rowIcon(c)!" /><span class="me-db-card-sub-title">{{ titleOf(c) }}</span>
             </button>
           </template>
         </div>
