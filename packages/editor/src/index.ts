@@ -14,8 +14,8 @@ export { Callout } from './extensions/callout'
 export { Column, Columns } from './extensions/columns'
 export { ImageBlock } from './extensions/image-block'
 export {
-  DEFAULT_EMBED_HOSTS, EMBED_SANDBOX, Embed, embedFrameSources, embedHostAllowed, embedKindOf, resolvedFrame, toEmbedUrl, type EmbedAttrs,
-  type EmbedKind, type EmbedResolution,
+  DEFAULT_EMBED_HOSTS, EMBED_SANDBOX, Embed, embedFrameSources, embedHostAllowed, embedKindOf, resolvedFrame, storedResolution, toEmbedUrl, type EmbedAttrs,
+  type EmbedKind, type EmbedResolution, type StoredEmbed,
   type EmbedOptions,
 } from './extensions/embed'
 export { Bookmark, bookmarkUrl, loadBookmarkMeta, type BookmarkOptions, type LinkMeta } from './extensions/bookmark'

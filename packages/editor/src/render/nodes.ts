@@ -1,7 +1,7 @@
 import type { JSONContent } from '@tiptap/core'
 import { type DateValue, formatDateValue } from '../date-utils'
 import { columnTracks } from '../extensions/column-tracks'
-import { EMBED_SANDBOX, embedHostAllowed, resolvedFrame, toEmbedUrl } from '../extensions/embed-url'
+import { EMBED_SANDBOX, embedHostAllowed, resolvedFrame, storedResolution, toEmbedUrl } from '../extensions/embed-url'
 import { HTML_MAX_HEIGHT, HTML_MIN_HEIGHT, htmlBlockDocument } from '../extensions/html-document'
 import { highlightCode } from './highlight'
 import { attr, escapeHtml, iconImageSrc, isExternal } from './html'
@@ -95,7 +95,13 @@ function fileSize(bytes: unknown): string {
 }
 
 /** A link card (bookmark, and embeds of hosts that may not be framed). */
-function bookmarkCard(node: JSONContent, ctx: RenderContext, a: Record<string, any>): string {
+/** The sandboxed frame of an embed (inside its `.me-media`). */
+export function embedFrameHtml(src: string, height: number, style = ''): string {
+  return `<div class="me-embed"${style}><iframe class="me-embed-frame"${attr('src', src)} height="${height}"`
+    + ` sandbox="${EMBED_SANDBOX}" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`
+}
+
+function bookmarkCard(node: JSONContent, ctx: RenderContext, a: Record<string, any>, extra = ''): string {
   const url = ctx.safeUrl(a.url, 'link')
   if (!url || !/^https?:\/\//i.test(url)) return ''
   const title = typeof a.title === 'string' && a.title ? a.title : null
@@ -107,7 +113,7 @@ function bookmarkCard(node: JSONContent, ctx: RenderContext, a: Record<string, a
     host = new URL(url).host
   }
   catch { /* keep the URL */ }
-  return `<div class="me-media" data-type="bookmark"${ctx.blockAttrs(node)}><a class="me-bookmark"${linkAttrs(url, ctx)}>`
+  return `<div class="me-media" data-type="bookmark"${ctx.blockAttrs(node)}${extra}><a class="me-bookmark"${linkAttrs(url, ctx)}>`
     + `<span class="me-bookmark-body"><span class="me-bookmark-title">${escapeHtml(title ?? url)}</span>`
     + (description ? `<span class="me-bookmark-description">${escapeHtml(description)}</span>` : '')
     + `<span class="me-bookmark-url">${favicon ? `<img class="me-bookmark-favicon"${attr('src', favicon)} alt="" referrerpolicy="no-referrer">` : ''}`
@@ -188,14 +194,16 @@ export const builtinNodes: Record<string, NodeRenderer> = {
     if (!embedHostAllowed(src, st(ctx).embedHosts)) {
       // another host: framed only when the app said so (`resolved`, by the block's src), the provider's height unless
       // the block was resized
-      const frame = resolvedFrame(Object.hasOwn(st(ctx).embedResolved, a.src) ? st(ctx).embedResolved[a.src] : null)
+      // the answer kept with the block wins (no lookup at all), then the app's
+      const answer = storedResolution(a) ?? (Object.hasOwn(st(ctx).embedResolved, a.src) ? st(ctx).embedResolved[a.src] : null)
+      const frame = resolvedFrame(answer)
       const framed = frame && ctx.safeUrl(frame.src, 'frame')
-      if (!framed) return bookmarkCard(node, ctx, { url: a.src })
+      // No answer yet: a card now, marked for `upgradeEmbeds` (the page asks later and frames it in place).
+      if (!framed) return bookmarkCard(node, ctx, { url: a.src }, answer ? '' : `${attr('data-embed-pending', a.src)}${a.height == null || Number(a.height) === 400 ? '' : ` data-embed-height="${height}"`}${width && width > 0 ? ` data-embed-width="${Math.round(width)}"` : ''}`)
       src = framed
       if (frame.height && (a.height == null || Number(a.height) === 400)) height = frame.height
     }
-    return `<div class="me-media"${ctx.blockAttrs(node)}><div class="me-embed"${style}><iframe class="me-embed-frame"${attr('src', src)} height="${height}"`
-      + ` sandbox="${EMBED_SANDBOX}" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div></div>`
+    return `<div class="me-media"${ctx.blockAttrs(node)}>${embedFrameHtml(src, height, style)}</div>`
   },
 
   bookmark: (node, ctx) => bookmarkCard(node, ctx, node.attrs ?? {}),

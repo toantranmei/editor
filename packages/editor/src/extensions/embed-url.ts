@@ -27,6 +27,21 @@ export const EMBED_SANDBOX = 'allow-scripts allow-same-origin allow-popups allow
 export type EmbedResolution = { kind: 'iframe', src: string, height?: number | null } | { kind: 'card' }
 
 /**
+ * The answer an embed block keeps for its link (its `frame` attribute: the resolution plus the `url` it answers), so a
+ * page shows the frame at once, a published page too, without asking anyone: the app asks once, when the block's link
+ * is new, and the editor stores the answer with the block.
+ */
+export type StoredEmbed = EmbedResolution & { url: string }
+
+/** The block's stored answer when it is for its current link (`attrs.src`), else null (asked again). */
+export function storedResolution(attrs: { src?: unknown, frame?: unknown } | null | undefined): EmbedResolution | null {
+  const f = attrs?.frame as Partial<StoredEmbed> | null | undefined
+  if (!f || typeof f !== 'object' || typeof attrs?.src !== 'string' || f.url !== attrs.src) return null
+  if (f.kind === 'card') return { kind: 'card' }
+  return f.kind === 'iframe' && typeof f.src === 'string' ? { kind: 'iframe', src: f.src, height: typeof f.height === 'number' ? f.height : null } : null
+}
+
+/**
  * The frame of a resolution: its `src` when it is a plain `https://` URL (no user info), and its height within 50 to
  * 2000 px; null for a card or anything else.
  */

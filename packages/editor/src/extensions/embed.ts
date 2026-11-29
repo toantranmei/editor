@@ -3,8 +3,8 @@ import { blockNodeView } from '../nodeviews/renderer'
 import EmbedView from '../nodeviews/EmbedView.vue'
 import { safeUrl } from '../safe-url'
 import {
-  DEFAULT_EMBED_HOSTS, EMBED_KINDS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, embedKindOf, resolvedFrame, toEmbedUrl,
-  type EmbedKind, type EmbedResolution,
+  DEFAULT_EMBED_HOSTS, EMBED_KINDS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, embedKindOf, resolvedFrame, storedResolution, toEmbedUrl,
+  type EmbedKind, type EmbedResolution, type StoredEmbed,
 } from './embed-url'
 
 export interface EmbedOptions {
@@ -26,6 +26,8 @@ export interface EmbedAttrs {
   /** Width in px (`null`: the full width). */
   width?: number | null
   height?: number | null
+  /** What `resolve` answered for `src` (kept with the block; written by the editor). */
+  frame?: StoredEmbed | null
 }
 
 declare module '@tiptap/core' {
@@ -37,8 +39,8 @@ declare module '@tiptap/core' {
 }
 
 export {
-  DEFAULT_EMBED_HOSTS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, embedKindOf, resolvedFrame, toEmbedUrl, type EmbedKind,
-  type EmbedResolution,
+  DEFAULT_EMBED_HOSTS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, embedKindOf, resolvedFrame, storedResolution, toEmbedUrl, type EmbedKind,
+  type EmbedResolution, type StoredEmbed,
 }
 
 const kindOf = (value: unknown): EmbedKind => (EMBED_KINDS.includes(value as EmbedKind) ? value as EmbedKind : 'iframe')
@@ -77,6 +79,8 @@ export const Embed = Node.create<EmbedOptions>({
         renderHTML: attrs => (attrs.width ? { 'data-width': attrs.width } : {}),
       },
       height: { default: 400, parseHTML: el => size(el.querySelector('[height]')?.getAttribute('height')) ?? 400, renderHTML: () => ({}) },
+      // The app's answer for `src` (StoredEmbed), kept in the document only: clipboard HTML never carries it.
+      frame: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
     }
   },
 

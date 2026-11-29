@@ -22,10 +22,11 @@ export type {
 export { attr, escapeHtml, iconImageSrc, safeUrl } from './html'
 export { highlightCode } from './highlight'
 export {
-  DEFAULT_EMBED_HOSTS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, resolvedFrame, toEmbedUrl, type EmbedResolution,
+  DEFAULT_EMBED_HOSTS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, resolvedFrame, storedResolution, toEmbedUrl, type EmbedResolution, type StoredEmbed,
 } from '../extensions/embed-url'
 export { BUTTON_ACTION_TYPES, validButtonActions, type ButtonAction, type ButtonActionType, type ButtonActionValue } from '../extensions/button-actions'
 export { hydrateMermaid, type HydrateMermaidOptions } from './mermaid'
+export { upgradeEmbeds, type UpgradeEmbedsOptions } from './upgrade-embeds'
 import { baseTokensCss, LAYER, overridesCss, safePairs } from '../theme/css'
 import { cssVar, declarations, flatten, type TokenTree } from '../theme/define'
 import { semanticDark, type ThemeTokens } from '../theme/tokens'

@@ -3,7 +3,7 @@ import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
 import { computed, ref, watch } from 'vue'
 import { useEditable } from '../composables/useEditable'
 import { loadBookmarkMeta } from '../extensions/bookmark'
-import { EMBED_SANDBOX, type EmbedOptions, embedHostAllowed, embedKindOf, resolvedFrame, toEmbedUrl } from '../extensions/embed'
+import { EMBED_SANDBOX, type EmbedOptions, embedHostAllowed, embedKindOf, resolvedFrame, storedResolution, toEmbedUrl } from '../extensions/embed'
 import { safeUrl } from '../safe-url'
 import BookmarkCard from './BookmarkCard.vue'
 
@@ -37,22 +37,33 @@ const view = computed(() => {
   const src = toEmbedUrl(raw)
   if (!src) return null
   if (embedHostAllowed(src, hosts.value)) return { as: 'iframe' as const, src }
-  const frame = resolution.value?.url === raw ? resolution.value?.frame ?? null : null
+  // this session's answer, else the one kept with the block (shown at once, nothing asked)
+  const stored = storedResolution(props.node.attrs)
+  const frame = resolution.value?.url === raw ? resolution.value?.frame ?? null : resolvedFrame(stored)
   // the provider's height, unless the block was resized
   if (frame) return { as: 'iframe' as const, src: frame.src, height: props.node.attrs.height === 400 ? frame.height : null }
   return { as: 'bookmark' as const, src: raw as string }
 })
 const frameHeight = computed(() => (view.value && 'height' in view.value && view.value.height) || props.node.attrs.height)
 
-/** Asks the app once per link about a page of another host (the card shows meanwhile). */
+/**
+ * Asks the app once per link about a page of another host (the card shows meanwhile), unless the block keeps an
+ * answer for that link. An editable block keeps the answer (`frame`), so the page and its published copy show it at
+ * once from then on.
+ */
 async function ask() {
   const raw = props.node.attrs.src
   const resolve = options.value.resolve
   if (!resolve || typeof raw !== 'string' || (props.node.attrs.kind ?? 'iframe') !== 'iframe') return
   const src = toEmbedUrl(raw)
-  if (!src || embedHostAllowed(src, hosts.value) || resolution.value?.url === raw) return
+  if (!src || embedHostAllowed(src, hosts.value) || resolution.value?.url === raw || storedResolution(props.node.attrs)) return
   const answer = await resolve(raw).catch(() => null)
-  if (props.node.attrs.src === raw) resolution.value = { url: raw, frame: resolvedFrame(answer) }
+  if (props.node.attrs.src !== raw) return
+  resolution.value = { url: raw, frame: resolvedFrame(answer) }
+  if (answer && editable.value && props.editor.isEditable) {
+    const frame = resolvedFrame(answer)
+    props.updateAttributes({ frame: frame ? { url: raw, kind: 'iframe', src: frame.src, ...(frame.height ? { height: frame.height } : {}) } : { url: raw, kind: 'card' } })
+  }
 }
 watch(() => [props.node.attrs.src, props.node.attrs.kind], () => void ask(), { immediate: true })
 const width = computed(() => (props.node.attrs.width ? `${props.node.attrs.width}px` : undefined))

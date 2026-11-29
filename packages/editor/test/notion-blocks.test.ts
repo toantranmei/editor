@@ -14,7 +14,7 @@ import type { BlockDefinition } from '../src/define-block'
 import { DEFAULT_EMBED_HOSTS, embedFrameSources, embedHostAllowed, embedKindOf, resolvedFrame } from '../src/extensions/embed-url'
 import { buttonUrl, validButtonActions } from '../src/extensions/button-actions'
 import { markdownToBlocks } from '../src/extensions/markdown-paste'
-import { renderHTML } from '../src/render'
+import { renderHTML, upgradeEmbeds } from '../src/render'
 
 const editors: Editor[] = []
 const wrappers: { unmount: () => void }[] = []
@@ -318,6 +318,97 @@ describe('embed', () => {
     await settle()
     expect(first(editor)).toEqual({ type: 'embed', attrs: { kind: 'iframe', src: 'https://pomofocus.io/', height: 400 } })
     expect(editor.view.dom.querySelector('iframe')!.getAttribute('src')).toBe('https://pomofocus.io/')
+  })
+
+  it('the answer is kept with the block: shown at once next time, nothing asked; a new link is asked again', async () => {
+    const resolve = vi.fn(async (url: string) => (url === 'https://widgets.example/timer' ? { kind: 'iframe', src: 'https://widgets.example/embed/timer', height: 320 } : { kind: 'card' }) as never)
+    const editor = await mountView(doc(
+      { type: 'embed', attrs: { kind: 'iframe', src: 'https://widgets.example/timer' } },
+      { type: 'embed', attrs: { kind: 'iframe', src: 'https://deny.example/' } },
+    ), allBlocks([embed.configure({ resolve })]))
+    await settle()
+    const frames = editor.getJSON().content!.filter(n => n.type === 'embed').map(n => n.attrs?.frame)
+    expect(frames).toEqual([
+      { url: 'https://widgets.example/timer', kind: 'iframe', src: 'https://widgets.example/embed/timer', height: 320 },
+      { url: 'https://deny.example/', kind: 'card' },
+    ])
+    // the same document elsewhere (another device, after a reload): framed at once, not asked
+    const again = vi.fn(async () => null)
+    const copy = await mountView(editor.getJSON(), allBlocks([embed.configure({ resolve: again })]))
+    expect(copy.view.dom.querySelector('iframe')!.getAttribute('src')).toBe('https://widgets.example/embed/timer')
+    expect(copy.view.dom.querySelector('iframe')!.getAttribute('height')).toBe('320')
+    await settle()
+    expect(again).not.toHaveBeenCalled()
+    // an answer kept for another link counts for nothing
+    copy.commands.setContent(doc({ type: 'embed', attrs: { kind: 'iframe', src: 'https://other.example/', frame: { url: 'https://widgets.example/timer', kind: 'iframe', src: 'https://widgets.example/embed/timer' } } }))
+    await settle()
+    expect(again).toHaveBeenCalledWith('https://other.example/')
+    expect(copy.view.dom.querySelector('iframe')).toBeNull()
+  })
+
+  it('a read-only page shows the answer but keeps nothing', async () => {
+    let answer!: (value: unknown) => void
+    const resolve = vi.fn(() => new Promise(r => (answer = r)) as never)
+    const editor = await mountView(doc({ type: 'embed', attrs: { kind: 'iframe', src: 'https://pomofocus.io/' } }), allBlocks([embed.configure({ resolve })]))
+    editor.setEditable(false)
+    await settle()
+    answer({ kind: 'iframe', src: 'https://pomofocus.io/' })
+    await settle()
+    expect(editor.view.dom.querySelector('iframe')!.getAttribute('src')).toBe('https://pomofocus.io/')
+    expect(editor.getJSON().content![0]!.attrs!.frame).toBeNull()
+  })
+
+  it('the static renderer frames a kept answer without the app answer, and only for its own link', () => {
+    const kept = (src: string, frame: unknown) => ({ type: 'embed', attrs: { kind: 'iframe', src, frame } })
+    const html = renderHTML(doc(
+      kept('https://widgets.example/timer', { url: 'https://widgets.example/timer', kind: 'iframe', src: 'https://widgets.example/embed/timer', height: 320 }),
+      kept('https://moved.example/', { url: 'https://old.example/', kind: 'iframe', src: 'https://old.example/' }),
+      kept('https://bad.example/', { url: 'https://bad.example/', kind: 'iframe', src: 'javascript:alert(1)' }),
+      kept('https://deny.example/', { url: 'https://deny.example/', kind: 'card' }),
+    ))
+    expect(html).toContain('src="https://widgets.example/embed/timer" height="320"')
+    expect(html.match(/<iframe/g)).toHaveLength(1)
+    expect(html).toContain('href="https://moved.example/"')
+    expect(html).toContain('href="https://bad.example/"')
+  })
+
+  it('a published page renders at once: unanswered embeds are marked cards, framed in place once the app knows them', async () => {
+    vi.useFakeTimers()
+    try {
+      const html = renderHTML(doc(
+        { type: 'embed', attrs: { kind: 'iframe', src: 'https://late.example/' } },
+        { type: 'embed', attrs: { kind: 'iframe', src: 'https://late.example/', height: 250, width: 300 } },
+        { type: 'embed', attrs: { kind: 'iframe', src: 'https://deny.example/' } },
+        { type: 'embed', attrs: { kind: 'iframe', src: 'https://never.example/' } },
+        { type: 'embed', attrs: { kind: 'iframe', src: 'https://known-card.example/' } },
+      ), { blocks: [{ name: 'embed', options: { resolved: { 'https://known-card.example/': { kind: 'card' } } } }] })
+      // a card known to be a card is not asked again
+      expect(html.match(/data-embed-pending=/g)).toHaveLength(4)
+      const root = document.createElement('div')
+      root.innerHTML = html
+      const known = vi.fn(async (urls: string[]) => (known.mock.calls.length === 1
+        ? {}
+        : Object.fromEntries(urls.filter(u => u !== 'https://never.example/').map(u => [u, u === 'https://deny.example/' ? { kind: 'card' } : { kind: 'iframe', src: 'https://late.example/embed', height: 320 }]))))
+      const stop = upgradeEmbeds(root, known)
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(root.querySelectorAll('iframe')).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(3500)
+      expect(known.mock.calls[1]![0]).toEqual(['https://late.example/', 'https://deny.example/', 'https://never.example/'])
+      const frames = [...root.querySelectorAll('iframe')]
+      expect(frames.map(f => [f.getAttribute('src'), f.getAttribute('height'), f.getAttribute('sandbox')])).toEqual([
+        ['https://late.example/embed', '320', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms'],
+        ['https://late.example/embed', '250', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms'],
+      ])
+      expect((frames[1]!.parentElement as HTMLElement).style.maxWidth).toBe('300px')
+      // the card answer and the unknown one stay cards; only the unknown one is still asked
+      expect(root.querySelectorAll('a.me-bookmark')).toHaveLength(3)
+      await vi.advanceTimersByTimeAsync(10000)
+      expect(known.mock.calls[2]![0]).toEqual(['https://never.example/'])
+      stop()
+    }
+    finally {
+      vi.useRealTimers()
+    }
   })
 
   it('resolvedFrame keeps only https frames and bounded heights', () => {
