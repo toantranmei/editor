@@ -9,7 +9,7 @@
 import type { JSONContent } from '@tiptap/core'
 import { resolveMessages, type LocaleName } from '../locale'
 import { builtinMarks, builtinNodes, collectHeadings, type HeadingEntry } from './nodes'
-import { DEFAULT_EMBED_HOSTS } from '../extensions/embed-url'
+import { DEFAULT_EMBED_HOSTS, type EmbedResolution } from '../extensions/embed-url'
 import type { BreadcrumbItem } from '../extensions/breadcrumb'
 import { attr, escapeHtml, safeUrl } from './html'
 import { icon } from './icons'
@@ -21,7 +21,9 @@ export type {
 } from './types'
 export { attr, escapeHtml, iconImageSrc, safeUrl } from './html'
 export { highlightCode } from './highlight'
-export { DEFAULT_EMBED_HOSTS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, toEmbedUrl } from '../extensions/embed-url'
+export {
+  DEFAULT_EMBED_HOSTS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, resolvedFrame, toEmbedUrl, type EmbedResolution,
+} from '../extensions/embed-url'
 export { BUTTON_ACTION_TYPES, validButtonActions, type ButtonAction, type ButtonActionType, type ButtonActionValue } from '../extensions/button-actions'
 export { hydrateMermaid, type HydrateMermaidOptions } from './mermaid'
 import { baseTokensCss, LAYER, overridesCss, safePairs } from '../theme/css'
@@ -38,6 +40,8 @@ export interface RenderState {
   htmlOptions: { network: boolean | string[], defaultHeight: number }
   /** Hosts embeds may frame (the `embed` block's `hosts` option). */
   embedHosts: readonly string[]
+  /** What embeds of other hosts show, by their `src` (the `embed` block's `resolved` option); others are cards. */
+  embedResolved: Readonly<Record<string, EmbedResolution>>
   /** The page path for breadcrumbs (the `breadcrumb` block's `path` option). */
   breadcrumb: (() => BreadcrumbItem[]) | null
 }
@@ -73,6 +77,7 @@ export function renderHTML(doc: JSONContent | null | undefined, options: RenderO
     katex: options.katex ?? null,
     htmlOptions: { network: htmlBlock.network ?? false, defaultHeight: htmlBlock.defaultHeight ?? 400 },
     embedHosts: Array.isArray(embedBlock.hosts) ? embedBlock.hosts : DEFAULT_EMBED_HOSTS,
+    embedResolved: embedBlock.resolved && typeof embedBlock.resolved === 'object' ? embedBlock.resolved : {},
     breadcrumb: typeof breadcrumbBlock.path === 'function' ? breadcrumbBlock.path : null,
   }
 

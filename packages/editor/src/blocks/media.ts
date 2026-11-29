@@ -21,12 +21,13 @@ export const image = defineBlock({
 })
 
 /**
- * Players, PDF viewer and sandboxed iframes. `embed.configure({ hosts })` sets the hosts an iframe may show
- * (default `DEFAULT_EMBED_HOSTS`); links to other hosts become bookmark cards.
+ * Players, PDF viewer and sandboxed iframes. `embed.configure({ hosts })` sets the hosts always framed (default
+ * `DEFAULT_EMBED_HOSTS`); `resolve` asks the app about any other link (framed when its site allows it, Notion's rule),
+ * else other hosts become bookmark cards.
  */
 export const embed = defineBlock<EmbedOptions>({
   name: 'embed',
-  defaults: { hosts: DEFAULT_EMBED_HOSTS },
+  defaults: { hosts: DEFAULT_EMBED_HOSTS, resolve: null },
   nodes: ['embed'],
   extensions: o => [Embed.configure(o)],
   items: () => [{

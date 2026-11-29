@@ -13,8 +13,32 @@ export const DEFAULT_EMBED_HOSTS: readonly string[] = [
   'miro.com',
 ]
 
-/** The iframe sandbox of embeds (editor and static renderer alike). */
-export const EMBED_SANDBOX = 'allow-scripts allow-same-origin allow-popups'
+/**
+ * The iframe sandbox of embeds (editor and static renderer alike): the framed site runs and opens its links in new
+ * tabs (which escape the sandbox) and its forms work, but it can never navigate this page (no `allow-top-navigation`).
+ */
+export const EMBED_SANDBOX = 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms'
+
+/**
+ * What the app says an embed shows (e.g. `POST /embeds/resolve`, Notion's Iframely rule): an iframe of `src` (the
+ * publisher's embed URL, or the page itself when it may be framed), `height` px high when the provider says so, or a
+ * link card.
+ */
+export type EmbedResolution = { kind: 'iframe', src: string, height?: number | null } | { kind: 'card' }
+
+/**
+ * The frame of a resolution: its `src` when it is a plain `https://` URL (no user info), and its height within 50 to
+ * 2000 px; null for a card or anything else.
+ */
+export function resolvedFrame(resolution: unknown): { src: string, height: number | null } | null {
+  if (!resolution || typeof resolution !== 'object') return null
+  const r = resolution as { kind?: unknown, src?: unknown, height?: unknown }
+  if (r.kind !== 'iframe' || typeof r.src !== 'string') return null
+  const url = parse(r.src)
+  if (!url || url.protocol !== 'https:' || url.username || url.password) return null
+  const h = Number(r.height)
+  return { src: url.toString(), height: Number.isFinite(h) && h > 0 ? Math.round(Math.min(2000, Math.max(50, h))) : null }
+}
 
 /** What an embed shows: a player for media files, a PDF viewer, or a sandboxed iframe. */
 export type EmbedKind = 'video' | 'audio' | 'pdf' | 'iframe'

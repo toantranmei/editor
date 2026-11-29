@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useEditable } from '../composables/useEditable'
 import { loadBookmarkMeta } from '../extensions/bookmark'
-import { EMBED_SANDBOX, type EmbedOptions, embedHostAllowed, embedKindOf, toEmbedUrl } from '../extensions/embed'
+import { EMBED_SANDBOX, type EmbedOptions, embedHostAllowed, embedKindOf, resolvedFrame, toEmbedUrl } from '../extensions/embed'
 import { safeUrl } from '../safe-url'
 import BookmarkCard from './BookmarkCard.vue'
 
@@ -11,13 +11,17 @@ const props = defineProps(nodeViewProps)
 const editable = useEditable(props.editor)
 
 const m = computed(() => props.editor.storage.meiConfig.messages.embed)
-const hosts = computed(() => (props.extension.options as EmbedOptions).hosts)
+const options = computed(() => props.extension.options as EmbedOptions)
+const hosts = computed(() => options.value.hosts)
+/** The app's answer (`resolve`) for the link `url` (an iframe of another host's page, or null: a card). */
+const resolution = ref<{ url: string, frame: { src: string, height: number | null } | null } | null>(null)
 const link = ref('')
 const error = ref('')
 const resizing = ref(false)
 const kind = computed(() => props.node.attrs.kind ?? 'iframe')
-/** What the block shows: a player, an allowed iframe (a PDF too), or (any other host) a bookmark card. A PDF frame runs
- * with scripts and same-origin like any embed, so it gets the allowlist too (review Important-1). */
+/** What the block shows: a player, an allowed iframe (a PDF too), a page the app says may be framed, or a bookmark
+ * card. A PDF frame runs with scripts and same-origin like any embed, so it gets the allowlist too (review
+ * Important-1). */
 const view = computed(() => {
   const raw = props.node.attrs.src
   if (!raw) return null
@@ -32,8 +36,25 @@ const view = computed(() => {
   }
   const src = toEmbedUrl(raw)
   if (!src) return null
-  return embedHostAllowed(src, hosts.value) ? { as: 'iframe' as const, src } : { as: 'bookmark' as const, src: raw as string }
+  if (embedHostAllowed(src, hosts.value)) return { as: 'iframe' as const, src }
+  const frame = resolution.value?.url === raw ? resolution.value?.frame ?? null : null
+  // the provider's height, unless the block was resized
+  if (frame) return { as: 'iframe' as const, src: frame.src, height: props.node.attrs.height === 400 ? frame.height : null }
+  return { as: 'bookmark' as const, src: raw as string }
 })
+const frameHeight = computed(() => (view.value && 'height' in view.value && view.value.height) || props.node.attrs.height)
+
+/** Asks the app once per link about a page of another host (the card shows meanwhile). */
+async function ask() {
+  const raw = props.node.attrs.src
+  const resolve = options.value.resolve
+  if (!resolve || typeof raw !== 'string' || (props.node.attrs.kind ?? 'iframe') !== 'iframe') return
+  const src = toEmbedUrl(raw)
+  if (!src || embedHostAllowed(src, hosts.value) || resolution.value?.url === raw) return
+  const answer = await resolve(raw).catch(() => null)
+  if (props.node.attrs.src === raw) resolution.value = { url: raw, frame: resolvedFrame(answer) }
+}
+watch(() => [props.node.attrs.src, props.node.attrs.kind], () => void ask(), { immediate: true })
 const width = computed(() => (props.node.attrs.width ? `${props.node.attrs.width}px` : undefined))
 
 function submit() {
@@ -43,8 +64,8 @@ function submit() {
     return
   }
   const fileKind = embedKindOf(src)
-  // players need no allowlist; a PDF or a page is framed only on an allowed host
-  if (fileKind === 'video' || fileKind === 'audio' || embedHostAllowed(src, hosts.value)) {
+  // players need no allowlist; a PDF is framed only on an allowed host, a page also when the app says so (`resolve`)
+  if (fileKind === 'video' || fileKind === 'audio' || embedHostAllowed(src, hosts.value) || (fileKind === 'iframe' && options.value.resolve)) {
     props.updateAttributes({ src, kind: fileKind })
     return
   }
@@ -63,7 +84,7 @@ function startResize(e: PointerEvent) {
   e.preventDefault()
   resizing.value = true
   const startY = e.clientY
-  const startH = props.node.attrs.height as number
+  const startH = Number(frameHeight.value) || 400
   const move = (ev: PointerEvent) => {
     props.updateAttributes({ height: Math.round(Math.min(1200, Math.max(160, startH + ev.clientY - startY))) })
   }
@@ -101,10 +122,11 @@ function startResize(e: PointerEvent) {
     <div v-else class="me-embed" :class="{ 'is-selected': selected }" :style="{ maxWidth: width }" contenteditable="false">
       <iframe
         :src="view.src"
-        :height="node.attrs.height"
+        :height="frameHeight"
         class="me-embed-frame"
         allowfullscreen
         :sandbox="EMBED_SANDBOX"
+        loading="lazy"
         referrerpolicy="strict-origin-when-cross-origin"
       />
       <!-- Iframes swallow pointer events; cover them while resizing. -->

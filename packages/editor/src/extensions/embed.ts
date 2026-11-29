@@ -3,13 +3,19 @@ import { blockNodeView } from '../nodeviews/renderer'
 import EmbedView from '../nodeviews/EmbedView.vue'
 import { safeUrl } from '../safe-url'
 import {
-  DEFAULT_EMBED_HOSTS, EMBED_KINDS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, embedKindOf, toEmbedUrl,
-  type EmbedKind,
+  DEFAULT_EMBED_HOSTS, EMBED_KINDS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, embedKindOf, resolvedFrame, toEmbedUrl,
+  type EmbedKind, type EmbedResolution,
 } from './embed-url'
 
 export interface EmbedOptions {
-  /** Hosts an iframe embed may show (`host` or `host/path`); others show as a bookmark card. */
+  /** Hosts an iframe embed always frames (`host` or `host/path`), without asking `resolve`. */
   hosts: readonly string[]
+  /**
+   * Asks the app what an embed of another host shows (Notion's rule: an iframe when its publisher offers an embed or
+   * lets the page be framed, else a link card), with the block's URL as written. Without it, any other host is a
+   * bookmark card. The block shows its card until the answer comes; null (or a failure) keeps the card.
+   */
+  resolve: ((url: string) => Promise<EmbedResolution | null>) | null
 }
 
 export interface EmbedAttrs {
@@ -30,7 +36,10 @@ declare module '@tiptap/core' {
   }
 }
 
-export { DEFAULT_EMBED_HOSTS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, embedKindOf, toEmbedUrl, type EmbedKind }
+export {
+  DEFAULT_EMBED_HOSTS, EMBED_SANDBOX, embedFrameSources, embedHostAllowed, embedKindOf, resolvedFrame, toEmbedUrl, type EmbedKind,
+  type EmbedResolution,
+}
 
 const kindOf = (value: unknown): EmbedKind => (EMBED_KINDS.includes(value as EmbedKind) ? value as EmbedKind : 'iframe')
 const size = (value: unknown) => {
@@ -39,9 +48,10 @@ const size = (value: unknown) => {
 }
 
 /**
- * Video / audio players, or a sandboxed iframe (`allow-scripts allow-same-origin allow-popups`) for the allowed hosts
- * (`embed.configure({ hosts })`), PDFs included: a PDF of any other host (or of this site) is a bookmark card, since
- * its frame would run scripts. Documents of the first version (`{ src, height }`) load as `kind: 'iframe'`.
+ * Video / audio players, or a sandboxed iframe ({@link EMBED_SANDBOX}) for the allowed hosts
+ * (`embed.configure({ hosts })`) and for the pages `resolve` says may be framed; any other is a bookmark card. A PDF
+ * is framed only on an allowed host (its frame would run scripts). Documents of the first version (`{ src, height }`)
+ * load as `kind: 'iframe'`.
  */
 export const Embed = Node.create<EmbedOptions>({
   name: 'embed',
@@ -49,7 +59,7 @@ export const Embed = Node.create<EmbedOptions>({
   atom: true,
   draggable: true,
 
-  addOptions: () => ({ hosts: DEFAULT_EMBED_HOSTS }),
+  addOptions: () => ({ hosts: DEFAULT_EMBED_HOSTS, resolve: null }),
 
   addAttributes() {
     return {

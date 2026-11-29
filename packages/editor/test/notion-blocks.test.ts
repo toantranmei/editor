@@ -11,7 +11,7 @@ import { createExtensions } from '../src/extensions'
 import { bookmark, breadcrumb, button, defaultBlocks, embed } from '../src/blocks'
 import { text } from '../src/blocks/basic'
 import type { BlockDefinition } from '../src/define-block'
-import { DEFAULT_EMBED_HOSTS, embedFrameSources, embedHostAllowed, embedKindOf } from '../src/extensions/embed-url'
+import { DEFAULT_EMBED_HOSTS, embedFrameSources, embedHostAllowed, embedKindOf, resolvedFrame } from '../src/extensions/embed-url'
 import { buttonUrl, validButtonActions } from '../src/extensions/button-actions'
 import { markdownToBlocks } from '../src/extensions/markdown-paste'
 import { renderHTML } from '../src/render'
@@ -229,7 +229,8 @@ describe('embed', () => {
     await settle()
     expect(first(editor)).toEqual({ type: 'embed', attrs: { kind: 'iframe', src: 'https://www.youtube.com/embed/abc', height: 400 } })
     const frame = editor.view.dom.querySelector('iframe')!
-    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups')
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms')
+    expect(frame.getAttribute('loading')).toBe('lazy')
     expect(frame.getAttribute('src')).toBe('https://www.youtube.com/embed/abc')
 
     editor.commands.setContent(doc({ type: 'embed' }))
@@ -279,6 +280,73 @@ describe('embed', () => {
     await settle()
     expect(first(editor)).toEqual({ type: 'bookmark', attrs: { url: 'https://evil.example/report.pdf' } })
     expect(editor.view.dom.querySelector('iframe')).toBeNull()
+  })
+
+  it('resolve: a page of another host is framed when the app says so, else stays a card; asked once per link', async () => {
+    const answers: Record<string, unknown> = {
+      'https://pomofocus.io/': { kind: 'iframe', src: 'https://pomofocus.io/', height: null },
+      'https://widgets.example/timer': { kind: 'iframe', src: 'https://widgets.example/embed/timer', height: 320 },
+      'https://deny.example/': { kind: 'card' },
+      'https://evil.example/': { kind: 'iframe', src: 'javascript:alert(1)' },
+    }
+    const resolve = vi.fn(async (url: string) => (answers[url] ?? null) as never)
+    const editor = await mountView(doc(
+      { type: 'embed', attrs: { kind: 'iframe', src: 'https://pomofocus.io/' } },
+      { type: 'embed', attrs: { kind: 'iframe', src: 'https://widgets.example/timer' } },
+      { type: 'embed', attrs: { kind: 'iframe', src: 'https://deny.example/' } },
+      { type: 'embed', attrs: { kind: 'iframe', src: 'https://evil.example/' } },
+      { type: 'embed', attrs: { kind: 'iframe', src: 'https://www.youtube.com/embed/abc' } },
+      { type: 'embed', attrs: { kind: 'pdf', src: 'https://deny.example/a.pdf' } },
+    ), allBlocks([embed.configure({ resolve })]))
+    await settle()
+    const frames = [...editor.view.dom.querySelectorAll('iframe')]
+    expect(frames.map(f => [f.getAttribute('src'), f.getAttribute('height')])).toEqual([
+      ['https://pomofocus.io/', '400'],
+      ['https://widgets.example/embed/timer', '320'],
+      ['https://www.youtube.com/embed/abc', '400'],
+    ])
+    expect(frames.every(f => !f.getAttribute('sandbox')!.includes('allow-top-navigation'))).toBe(true)
+    expect([...editor.view.dom.querySelectorAll('a.me-bookmark')].map(a => a.getAttribute('href')))
+      .toEqual(['https://deny.example/', 'https://evil.example/', 'https://deny.example/a.pdf'])
+    // allowed hosts and PDFs are never asked; each other link once
+    expect(resolve.mock.calls.map(c => c[0])).toEqual(['https://pomofocus.io/', 'https://widgets.example/timer', 'https://deny.example/', 'https://evil.example/'])
+
+    // a pasted link of another host stays an embed (the app decides), not a bookmark
+    editor.commands.setContent(doc({ type: 'embed' }))
+    await settle()
+    await submitLink(editor, 'https://pomofocus.io/')
+    await settle()
+    expect(first(editor)).toEqual({ type: 'embed', attrs: { kind: 'iframe', src: 'https://pomofocus.io/', height: 400 } })
+    expect(editor.view.dom.querySelector('iframe')!.getAttribute('src')).toBe('https://pomofocus.io/')
+  })
+
+  it('resolvedFrame keeps only https frames and bounded heights', () => {
+    expect(resolvedFrame({ kind: 'iframe', src: 'https://a.example/x', height: 99999 })).toEqual({ src: 'https://a.example/x', height: 2000 })
+    expect(resolvedFrame({ kind: 'iframe', src: 'https://a.example/x' })).toEqual({ src: 'https://a.example/x', height: null })
+    for (const bad of [{ kind: 'card' }, { kind: 'iframe', src: 'http://a.example/' }, { kind: 'iframe', src: 'https://u:p@a.example/' }, { kind: 'iframe', src: 'javascript:alert(1)' }, null, 'x'])
+      expect(resolvedFrame(bad), JSON.stringify(bad)).toBeNull()
+  })
+
+  it('the static renderer frames resolved pages by their src; the rest are cards', () => {
+    const resolved = {
+      'https://pomofocus.io/': { kind: 'iframe', src: 'https://pomofocus.io/' },
+      'https://widgets.example/timer': { kind: 'iframe', src: 'https://widgets.example/embed/timer', height: 320 },
+      'https://deny.example/': { kind: 'card' },
+    }
+    const html = renderHTML(doc(
+      { type: 'embed', attrs: { kind: 'iframe', src: 'https://pomofocus.io/' } },
+      { type: 'embed', attrs: { kind: 'iframe', src: 'https://widgets.example/timer', height: 400 } },
+      { type: 'embed', attrs: { kind: 'iframe', src: 'https://widgets.example/timer', height: 250 } },
+      { type: 'embed', attrs: { kind: 'iframe', src: 'https://deny.example/' } },
+      { type: 'embed', attrs: { kind: 'iframe', src: 'https://unknown.example/' } },
+    ), { blocks: [{ name: 'embed', options: { resolved } }] })
+    expect(html).toContain('src="https://pomofocus.io/" height="400"')
+    expect(html).toContain('src="https://widgets.example/embed/timer" height="320"')
+    expect(html).toContain('src="https://widgets.example/embed/timer" height="250"')
+    expect(html).toContain('href="https://deny.example/"')
+    expect(html).toContain('href="https://unknown.example/"')
+    expect(html.match(/<iframe/g)).toHaveLength(3)
+    expect(html).toContain('loading="lazy" referrerpolicy="strict-origin-when-cross-origin"')
   })
 
   it('clipboard HTML frames only allowed hosts; others are links (review Minor-1)', () => {
@@ -433,7 +501,7 @@ describe('static renderer', () => {
     ), { blocks: [{ name: 'breadcrumb', options: { path: () => [{ id: 'a', title: 'Home', href: '/p/a' }, { id: 'b', title: '<b>' }] } }] })
     expect(html).toContain('<details class="me-toggle" data-type="toggleHeading" id="plan" data-level="2" open>')
     expect(html).toContain('<a class="me-bookmark" href="https://example.com/a"')
-    expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-popups"')
+    expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms"')
     expect(html).toContain('src="https://www.youtube.com/embed/abc"')
     expect(html).toContain('href="https://unknown.example/x"')
     expect(html).not.toContain('src="https://unknown.example/x"')

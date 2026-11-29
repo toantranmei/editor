@@ -1,7 +1,7 @@
 import type { JSONContent } from '@tiptap/core'
 import { type DateValue, formatDateValue } from '../date-utils'
 import { columnTracks } from '../extensions/column-tracks'
-import { EMBED_SANDBOX, embedHostAllowed, toEmbedUrl } from '../extensions/embed-url'
+import { EMBED_SANDBOX, embedHostAllowed, resolvedFrame, toEmbedUrl } from '../extensions/embed-url'
 import { HTML_MAX_HEIGHT, HTML_MIN_HEIGHT, htmlBlockDocument } from '../extensions/html-document'
 import { highlightCode } from './highlight'
 import { attr, escapeHtml, iconImageSrc, isExternal } from './html'
@@ -182,10 +182,18 @@ export const builtinNodes: Record<string, NodeRenderer> = {
       const src = ctx.safeUrl(a.src, 'link')
       return src ? bookmarkCard(node, ctx, { url: src, title: src.split(/[?#]/)[0]!.split('/').pop() || src }) : ''
     }
-    const src = ctx.safeUrl(typeof a.src === 'string' ? toEmbedUrl(a.src) : null, 'frame')
+    let src = ctx.safeUrl(typeof a.src === 'string' ? toEmbedUrl(a.src) : null, 'frame')
     if (!src) return ''
-    if (!embedHostAllowed(src, st(ctx).embedHosts)) return bookmarkCard(node, ctx, { url: a.src })
-    const height = Math.round(clamp(a.height, 50, 2000, 400))
+    let height = Math.round(clamp(a.height, 50, 2000, 400))
+    if (!embedHostAllowed(src, st(ctx).embedHosts)) {
+      // another host: framed only when the app said so (`resolved`, by the block's src), the provider's height unless
+      // the block was resized
+      const frame = resolvedFrame(Object.hasOwn(st(ctx).embedResolved, a.src) ? st(ctx).embedResolved[a.src] : null)
+      const framed = frame && ctx.safeUrl(frame.src, 'frame')
+      if (!framed) return bookmarkCard(node, ctx, { url: a.src })
+      src = framed
+      if (frame.height && (a.height == null || Number(a.height) === 400)) height = frame.height
+    }
     return `<div class="me-media"${ctx.blockAttrs(node)}><div class="me-embed"${style}><iframe class="me-embed-frame"${attr('src', src)} height="${height}"`
       + ` sandbox="${EMBED_SANDBOX}" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div></div>`
   },
