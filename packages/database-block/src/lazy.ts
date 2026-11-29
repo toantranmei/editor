@@ -1,11 +1,22 @@
 import { defineAsyncComponent, getCurrentInstance, h, inject, type InjectionKey, type Ref } from 'vue'
+import ViewSkeleton from './components/ViewSkeleton.vue'
+import { layouts } from './layout'
 import { databaseMessages } from './messages'
+import type { ViewType } from './types'
 
-/** Last rendered height of an inline database (`<databaseId>:<viewId>`), kept for this session as its placeholder size. */
-export const reservedHeights = new Map<string, number>()
+/**
+ * Last rendered height of an inline database (`<databaseId>:<viewId>`), its placeholder size while it loads again
+ * (kept across reloads, `layout.ts`).
+ */
+export const reservedHeights = {
+  get: (key: string) => layouts.get(key)?.height,
+  set: (key: string, height: number) => layouts.set(key, { height }),
+}
 
 /** "Loading…" in the editor's locale, provided by the node view (the async wrapper passes no props down). */
 export const loadingTextKey: InjectionKey<Ref<string>> = Symbol('me-db-loading-text')
+/** The layout the loading database had last time (node view), drawn while the chunk loads. */
+export const loadingLayoutKey: InjectionKey<Ref<ViewType | undefined>> = Symbol('me-db-loading-layout')
 
 const Loading = {
   name: 'DatabaseLoading',
@@ -16,9 +27,8 @@ const Loading = {
     const props = getCurrentInstance()?.parent?.vnode.props as { locale?: string, messages?: Messages, options?: { messages?: Messages } } | null | undefined
     // Same precedence as DatabaseView: the `messages` prop, then `options.messages`.
     const fallback = databaseMessages(props?.locale ?? 'vi', props?.messages ?? props?.options?.messages).loading
-    return () => h('div', { 'class': 'me-db-empty is-loading', 'aria-busy': 'true', 'role': 'status' }, [
-      h('span', { class: 'me-db-sr-only' }, text?.value ?? fallback),
-    ])
+    const layout = inject(loadingLayoutKey, null)
+    return () => h(ViewSkeleton, { type: layout?.value, text: text?.value ?? fallback })
   },
 }
 

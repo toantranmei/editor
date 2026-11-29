@@ -30,8 +30,13 @@ const people = computed(() => {
     avatar: db.names.avatars.get(String(id)),
   }))
 })
+// A row whose title is not known (deleted, or out of this viewer's reach) is left out, never shown as its id; one
+// with an empty title reads "Untitled".
 const relations = computed(() => (props.prop.type === 'relation' && Array.isArray(props.value)
-  ? props.value.map(id => ({ id: String(id), title: db.valueCtx.value.rowTitle?.(String(id)) ?? String(id) }))
+  ? props.value.flatMap((id) => {
+      const title = db.valueCtx.value.rowTitle?.(String(id))
+      return title === undefined ? [] : [{ id: String(id), title: title || db.m.value.untitled }]
+    })
   : []))
 const files = computed(() => (props.prop.type === 'files' && Array.isArray(props.value) ? props.value as FileValue[] : []))
 const href = computed(() => {

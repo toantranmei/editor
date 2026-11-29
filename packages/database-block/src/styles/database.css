@@ -255,6 +255,22 @@
   }
   /* Inside a loaded database (title and tabs already shown): the rows' space only. */
   .me-db .me-db-empty.is-loading { min-height: var(--me-database-loading-body-height); }
+  /* A loading database drawn as its layout (ViewSkeleton.vue), at its last height: no "Loading…", no jump. */
+  .me-db-loading {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--me-space-2);
+    box-sizing: border-box;
+    min-height: var(--me-db-reserved-height, var(--me-database-loading-height));
+    overflow: hidden;
+  }
+  .me-db .me-db-loading { min-height: var(--me-db-reserved-height, var(--me-database-loading-body-height)); }
+  .me-db-loading.is-board, .me-db-loading.is-gallery { flex-direction: row; align-items: flex-start; gap: var(--me-database-column-gap); }
+  .me-db-loading-line { display: flex; align-items: center; height: var(--me-database-row-height); border-bottom: var(--me-border-width-thin) solid var(--me-database-border); }
+  .me-db-loading-column { display: flex; flex: none; flex-direction: column; gap: var(--me-database-card-gap); width: var(--me-database-column-width); padding: var(--me-space-2); border-radius: var(--me-database-radius); background: var(--me-database-column-bg); }
+  .me-db-loading-card { display: flex; flex: none; align-items: flex-start; height: calc(var(--me-database-row-height) * 2); padding: var(--me-database-card-padding); border-radius: var(--me-database-card-radius); background: var(--me-database-card-bg); box-shadow: var(--me-database-card-shadow); }
+  .me-db-loading.is-gallery .me-db-loading-card { width: var(--me-database-gallery-medium); height: calc(var(--me-database-row-height) * 3); }
   .me-db-danger { color: var(--me-database-danger-color); }
   .me-db-hidden-input { position: absolute; width: 0; height: 0; opacity: 0; pointer-events: none; }
   .me-db-row { display: flex; align-items: center; gap: var(--me-space-3); }
@@ -295,6 +311,9 @@
   }
   .me-db-scroll { position: relative; overflow: auto; max-height: var(--me-database-max-height); }
   .me-db-scroll.is-full { max-height: var(--me-database-full-height); }
+  /* Inline gallery, list and board lie in the page flow like Notion's (also in a column): the page scrolls them, they
+     have no scroll box of their own (the load limit bounds what they render; a board still scrolls sideways). */
+  .me-db-scroll.is-flow { max-height: none; overflow-y: hidden; }
   /* List / gallery: as tall as their content (inline height), capped by the scroll area's max-height. */
   .me-db-list, .me-db-gallery { min-height: var(--me-database-row-height); }
   .me-db-virtual { position: relative; width: 100%; }
@@ -832,7 +851,9 @@
   .me-db-card.is-dragging { opacity: 0.5; }
   .me-db-card.is-drop-before { box-shadow: var(--me-database-card-shadow), 0 calc(-1 * var(--me-database-drop-indicator-width)) 0 var(--me-database-drop-indicator); }
   .me-db-card.is-placeholder { cursor: default; }
-  .me-db-card-title { max-width: 100%; overflow: hidden; font-weight: var(--me-font-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+  /* The title never gives way to the properties (a flex item with overflow hidden would shrink to nothing) and wraps
+     like Notion's, whole words first. */
+  .me-db-card-title { flex: none; max-width: 100%; font-weight: var(--me-font-weight-medium); overflow-wrap: anywhere; white-space: normal; }
   .me-db-cover {
     display: block;
     flex: none;
@@ -906,7 +927,10 @@
   .me-db-card.is-new svg { width: var(--me-font-size-sm); height: var(--me-font-size-sm); }
 
   /* ── Gallery & list ──────────────────────────────────────────── */
-  .me-db-gallery-line { position: absolute; top: 0; left: 0; display: grid; gap: var(--me-database-column-gap); }
+  /* A line is as tall as its tallest card (measured by the virtualizer); a card is never shorter than the estimate. */
+  .me-db-gallery-line { position: absolute; top: 0; left: 0; display: grid; align-items: stretch; gap: var(--me-database-column-gap); }
+  .me-db-gallery-line > .me-db-card { min-height: var(--me-db-card-min, auto); }
+  .me-db-gallery-wrap { display: flex; flex-direction: column; min-width: 0; }
   .me-db-list-item {
     position: absolute;
     top: 0;

@@ -148,7 +148,7 @@ const loadMore = (key: string | null | undefined) => (limits.value = { ...limits
 </script>
 
 <template>
-  <div class="me-db-scroll me-db-board" :class="{ 'is-full': full, 'is-fit': !!config.fit_image }" :data-size="cardSize">
+  <div class="me-db-scroll me-db-board" :class="{ 'is-full': full, 'is-flow': !full, 'is-fit': !!config.fit_image }" :data-size="cardSize">
     <div v-if="!groupProp" class="me-db-empty">{{ m.groupBy }}</div>
     <div
       v-for="(s, i) in segments"

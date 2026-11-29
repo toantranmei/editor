@@ -269,6 +269,15 @@ const value = (e: Event) => (e.target as HTMLSelectElement).value
           </select>
         </label>
       </template>
+      <template v-if="view?.type === 'gallery' || view?.type === 'list'">
+        <label class="me-db-field">
+          <span class="me-menu-label">{{ m.loadLimit }}</span>
+          <select class="me-input me-db-select" data-setting="load_limit" :value="String(c.load_limit ?? 50)" :disabled="!editable" @change="set({ load_limit: value($event) === '50' ? undefined : Number(value($event)) })">
+            <option v-for="n in [10, 25, 50, 100]" :key="n" :value="String(n)">{{ n }}</option>
+            <option value="0">{{ m.noLimit }}</option>
+          </select>
+        </label>
+      </template>
       <template v-if="view?.type === 'board' || view?.type === 'gallery'">
         <label class="me-db-field">
           <span class="me-menu-label">{{ m.cover }}</span>

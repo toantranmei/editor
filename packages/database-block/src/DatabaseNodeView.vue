@@ -7,7 +7,9 @@ import { Database } from '@lucide/vue'
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
 import { useEditable, useScope } from '@toantranmei/editor'
 import { computed, onBeforeUnmount, onMounted, provide, shallowRef, watch } from 'vue'
-import { DatabaseView, loadingTextKey, reservedHeights } from './lazy'
+import ViewSkeleton from './components/ViewSkeleton.vue'
+import { layouts } from './layout'
+import { DatabaseView, loadingLayoutKey, loadingTextKey, reservedHeights } from './lazy'
 import { databaseMessages } from './messages'
 import { resolveSource } from './sources'
 import type { DatabaseBlockOptions, DatabaseSource } from './types'
@@ -50,6 +52,9 @@ watch([databaseId, () => options.value.source], async ([id, factory]) => {
 // --- Placeholder size: the last rendered height of this database view (this session), else a typical table ---
 const ui = shallowRef<HTMLElement | null>(null)
 const heightKey = computed(() => `${databaseId.value}:${(props.node.attrs.viewId as string | null) ?? ''}`)
+/** The layout it had last time: its skeleton while it loads. */
+const lastLayout = computed(() => (inline.value ? layouts.get(heightKey.value)?.type : undefined))
+provide(loadingLayoutKey, lastLayout)
 const reservedStyle = computed(() => {
   const h = inline.value ? reservedHeights.get(heightKey.value) : undefined
   return h ? { '--me-db-reserved-height': `${h}px` } : undefined
@@ -60,7 +65,7 @@ onMounted(() => {
   observer = new ResizeObserver(() => {
     const el = ui.value
     // Only a fully rendered view counts (no loading placeholder inside).
-    if (!el || !inline.value || state.value !== 'ready' || el.querySelector('.is-loading')) return
+    if (!el || !inline.value || state.value !== 'ready' || el.querySelector('.is-loading, .me-db-loading')) return
     if (el.offsetHeight > 0) reservedHeights.set(heightKey.value, el.offsetHeight)
   })
   observer.observe(ui.value)
@@ -111,7 +116,8 @@ function openLink(e: MouseEvent | KeyboardEvent) {
     :style="reservedStyle"
   >
     <div ref="ui" class="me-db-ui" contenteditable="false" @mousedown="onMouseDown">
-    <div v-if="state === 'loading'" class="me-db-empty" :class="{ 'is-loading': inline }" aria-busy="true">{{ m.loading }}</div>
+    <ViewSkeleton v-if="state === 'loading' && inline" :type="lastLayout" :text="m.loading" />
+    <div v-else-if="state === 'loading'" class="me-db-empty" aria-busy="true">{{ m.loading }}</div>
     <div v-else-if="state === 'missing' || !source" class="me-db-empty is-missing">{{ m.notFound }}</div>
     <a
       v-else-if="!inline"

@@ -207,14 +207,16 @@ export function createContext(input: {
   const learn = <T extends Row[]>(rows: T): T => {
     const t = input.source.props.value.find(p => p.type === 'title')?.id
     let changed = false
-    if (t) {
-      for (const r of rows) {
-        const title = r.values[t]
-        if (typeof title === 'string' && title && names.rows.get(r.id) !== title) {
-          names.rows.set(r.id, title)
-          changed = true
-        }
-      }
+    const know = (id: string, title: string) => {
+      if (names.rows.get(id) === title) return
+      names.rows.set(id, title)
+      changed = true
+    }
+    for (const r of rows) {
+      const title = t ? r.values[t] : undefined
+      if (typeof title === 'string' && title) know(r.id, title)
+      // The rows its relation cells name, wherever they are (`Row.titles`).
+      for (const [id, name] of Object.entries(r.titles ?? {})) know(id, name)
     }
     if (changed) namesVersion.n++
     return rows

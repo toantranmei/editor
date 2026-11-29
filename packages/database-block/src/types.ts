@@ -262,7 +262,7 @@ export interface ViewConfig {
   form_shared?: boolean
   /** Table: draw the lines between columns (default true). */
   vertical_lines?: boolean
-  /** Inline table: lines shown before "Load more" (default 50, 0 = no limit). Feed: posts per page (default 10). */
+  /** Inline table / list: lines, inline gallery: cards shown before "Load more" (default 50; 0 = no limit, a scroll box). Feed: posts per page (default 10). */
   load_limit?: number
   /** Feed: show each row's page content preview (`source.rowPreview`, default true). */
   feed_preview?: boolean
@@ -372,6 +372,12 @@ export interface Row {
    * Row data: the views read no other icon (a source keeps it with the row and returns it with the rows).
    */
   icon?: string | null
+  /**
+   * Titles of the rows its relation cells name (any database), by row id, as the source knows them. A relation cell
+   * shows these titles; a row the source does not know (deleted, or in a database this viewer cannot read) is left out,
+   * as Notion shows a page you have no access to: never its id.
+   */
+  titles?: Record<string, string>
 }
 
 /** What `source.rowPreview` tells about a row page (card previews). Every field is optional. */

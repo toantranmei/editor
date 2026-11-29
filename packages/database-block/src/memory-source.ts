@@ -462,7 +462,20 @@ export function createMemorySource(init: MemorySourceInit): MemorySource {
   }
 
   /** A row as read by the block (without the memory-only fields). */
-  const out = ({ preview: _, ...r }: MemoryRow): Row => ({ ...r, computed: computedOf(r) })
+  const out = ({ preview: _, ...r }: MemoryRow): Row => {
+    const row: Row = { ...r, computed: computedOf(r) }
+    // The titles its relation cells name (the rows of this database and of `related`), like a real source.
+    const titles: Record<string, string> = {}
+    for (const p of props.value) {
+      if (p.type !== 'relation' || !Array.isArray(r.values[p.id])) continue
+      for (const id of r.values[p.id] as unknown[]) {
+        const t = titleById(String(id))
+        if (t !== undefined) titles[String(id)] = t
+      }
+    }
+    if (Object.keys(titles).length) row.titles = titles
+    return row
+  }
   const page = (list: MemoryRow[], w: { offset: number, limit: number }) => ({
     rows: list.slice(w.offset, w.offset + w.limit).map(out),
     total: list.length,

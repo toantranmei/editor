@@ -9,7 +9,9 @@ import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
 import FilterBar from './components/FilterBar.vue'
 import Toolbar from './components/Toolbar.vue'
 import TitleMenu from './components/TitleMenu.vue'
+import ViewSkeleton from './components/ViewSkeleton.vue'
 import ViewTabs from './components/ViewTabs.vue'
+import { layouts } from './layout'
 import { createContext, DB_KEY } from './context'
 import { type DatabaseMessages, databaseMessages } from './messages'
 import { takeNewDatabase } from './new-database'
@@ -99,6 +101,12 @@ function select(id: string) {
   emit('update:viewId', id)
 }
 const type = computed(() => db.view.value?.type ?? 'table')
+// The layout of this block's view, remembered for its skeleton next time (layout.ts; the node view keys it the same).
+const layoutKey = computed(() => `${props.databaseId}:${props.viewId ?? ''}`)
+const lastLayout = computed(() => layouts.get(layoutKey.value)?.type)
+watch([() => db.view.value?.type, layoutKey], ([t, key]) => {
+  if (t && !props.full) layouts.set(key, { type: t })
+}, { immediate: true })
 const VIEWS = { table: TableView, board: BoardView, calendar: CalendarView, timeline: TimelineView, gallery: GalleryView, list: ListView, chart: ChartView, pivot: PivotView, form: FormView, feed: FeedView, dashboard: DashboardView }
 const viewRef = ref<{ newRow?: (seg?: number, top?: boolean) => void } | null>(null)
 
@@ -213,6 +221,6 @@ defineExpose({ db, view: viewRef })
     </div>
     <FilterBar />
     <component :is="VIEWS[type]" v-if="db.view.value" ref="viewRef" :key="db.view.value.id" :full="full" />
-    <div v-else class="me-db-empty is-loading">{{ m.loading }}</div>
+    <ViewSkeleton v-else :type="lastLayout" :text="m.loading" />
   </div>
 </template>

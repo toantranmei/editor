@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** List view: one line per row (title + card properties), virtualized, optionally grouped. Click opens the row. */
+/**
+ * List view: one line per row (title + card properties), virtualized, optionally grouped. Click opens the row. Inline,
+ * it lies in the page flow like Notion's and shows `load_limit` lines (default 50) with "Load more".
+ */
 import { ChevronDown, ChevronRight, CornerDownRight, FileText, Plus } from '@lucide/vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { componentTokens } from '@toantranmei/editor'
@@ -16,7 +19,7 @@ import { useRowStore } from '../use-rows'
 import { cellValue, cssPx, isEmptyValue } from '../util'
 import { displayText } from '../values'
 
-defineProps<{ full?: boolean }>()
+const props = defineProps<{ full?: boolean }>()
 const db = useDb()
 const m = computed(() => db.m.value)
 const store = useRowStore(db)
@@ -94,8 +97,15 @@ watch(() => [db.view.value?.id, sub.prop.value?.id, sub.nested.value, JSON.strin
   tops.value = []
   open.value = new Set()
 })
+/** Load limit (inline): `load_limit` lines (default 50; 0 = no limit, the old scroll box), then "Load more". */
+const loadLimit = computed(() => (props.full ? 0 : (db.view.value?.config.load_limit ?? 50)))
+const flow = computed(() => loadLimit.value > 0)
+const shownLines = ref(0)
+watch(() => [db.view.value?.id, loadLimit.value], () => (shownLines.value = loadLimit.value), { immediate: true })
+const limited = computed(() => flow.value && count.value > shownLines.value)
+const remaining = computed(() => Math.max(0, count.value - shownLines.value))
 const virtualizer = useVirtualizer(computed(() => ({
-  count: count.value,
+  count: limited.value ? shownLines.value : count.value,
   getScrollElement: () => scroller.value,
   estimateSize: (i: number) => (itemAt(i)?.kind === 'group' ? groupH.value : rowH.value),
   overscan: 10,
@@ -128,7 +138,7 @@ function newRow(e: MouseEvent) {
 
 <template>
   <div class="me-db-list-wrap">
-  <div ref="scroller" class="me-db-scroll me-db-list" :class="{ 'is-full': full }" :style="{ height: `${virtualizer.getTotalSize()}px` }" role="list">
+  <div ref="scroller" class="me-db-scroll me-db-list" :class="{ 'is-full': full, 'is-flow': flow }" :style="{ height: `${virtualizer.getTotalSize()}px` }" role="list">
     <div class="me-db-virtual" :style="{ height: `${virtualizer.getTotalSize()}px` }">
       <div
         v-for="it in items"
@@ -177,6 +187,9 @@ function newRow(e: MouseEvent) {
       </div>
     </div>
   </div>
-  <button v-if="db.canEditContent.value && !store?.grouped" type="button" class="me-db-new-row is-static is-list" data-new-row @click="newRow($event)"><Plus />{{ m.newPage }}</button>
+  <button v-if="limited" type="button" class="me-db-text-button me-db-load-more" data-load-more @click="shownLines += loadLimit">
+    {{ m.loadMore }} <span class="me-db-hint">({{ remaining }})</span>
+  </button>
+  <button v-else-if="db.canEditContent.value && !store?.grouped" type="button" class="me-db-new-row is-static is-list" data-new-row @click="newRow($event)"><Plus />{{ m.newPage }}</button>
   </div>
 </template>
