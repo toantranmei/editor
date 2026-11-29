@@ -22,6 +22,9 @@
     user-select: none;
   }
   .me-content .me-page-link-row:hover { background: var(--me-page-link-hover-bg); }
+  /* A colored page block (Notion's gray box): the row takes the block's text color. */
+  .me-content .me-page-link[data-text-color] .me-page-link-row,
+  .me-content .me-page-link[data-text-color] .me-page-link-icon { color: inherit; }
   .me-content .me-page-link-row:focus-visible { outline: var(--me-border-width-medium) solid var(--me-input-focus-ring); }
   .me-page-link-icon {
     flex: none;

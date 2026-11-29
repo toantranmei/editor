@@ -51,6 +51,17 @@ export const PageLinkNode = Node.create<PageBlockOptions>({
         parseHTML: (el: HTMLElement) => el.getAttribute('data-page-id'),
         renderHTML: (attrs: Record<string, any>) => (attrs.pageId ? { 'data-page-id': attrs.pageId } : {}),
       },
+      // Block colors (palette names), like other blocks' (Notion's `<page color="gray_bg">`).
+      blockColor: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-text-color'),
+        renderHTML: (attrs: Record<string, any>) => (attrs.blockColor ? { 'data-text-color': attrs.blockColor } : {}),
+      },
+      blockBg: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-bg-color'),
+        renderHTML: (attrs: Record<string, any>) => (attrs.blockBg ? { 'data-bg-color': attrs.blockBg } : {}),
+      },
     }
   },
 

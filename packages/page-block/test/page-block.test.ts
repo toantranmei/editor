@@ -256,3 +256,21 @@ describe('slash items', () => {
     expect(a.open).not.toHaveBeenCalled()
   })
 })
+
+describe('page link colors', () => {
+  it('a page link keeps a background or a text color (Notion `<page color>`) and shows it', async () => {
+    const a = fakeAdapter()
+    a.page('p1').value = { title: 'Daily' }
+    const doc: JSONContent = { type: 'doc', content: [
+      { type: PAGE_LINK_NODE, attrs: { pageId: 'p1', blockBg: 'gray' } },
+      { type: PAGE_LINK_NODE, attrs: { pageId: 'p1', blockColor: 'red' } },
+    ] }
+    const { editor, wrapper } = setup(a, doc)
+    await flushPromises()
+    expect(links(editor).map(n => [n.attrs?.blockBg ?? null, n.attrs?.blockColor ?? null])).toEqual([['gray', null], [null, 'red']])
+    const rows = wrapper.findAll('[data-type="page-link"]')
+    expect(rows[0]!.attributes('data-bg-color')).toBe('gray')
+    expect(rows[1]!.attributes('data-text-color')).toBe('red')
+    expect(editor.getHTML()).toContain('data-bg-color="gray"')
+  })
+})

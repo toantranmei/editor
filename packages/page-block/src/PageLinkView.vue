@@ -57,6 +57,8 @@ function onKeydown(event: KeyboardEvent) {
     :class="{ 'is-selected': selected, 'is-loading': state === 'loading', 'is-missing': state === 'missing' }"
     data-type="page-link"
     :data-page-id="pageId ?? undefined"
+    :data-text-color="node.attrs.blockColor || undefined"
+    :data-bg-color="node.attrs.blockBg || undefined"
   >
     <a
       class="me-page-link-row"

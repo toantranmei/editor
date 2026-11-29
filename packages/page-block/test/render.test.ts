@@ -30,3 +30,10 @@ describe('pageLink render hook', () => {
     expect(html).not.toContain('javascript:')
   })
 })
+
+describe('pageLink colors', () => {
+  it('renders the block colors', () => {
+    const html = renderHTML({ type: 'doc', content: [{ type: 'pageLink', attrs: { pageId: 'p1', blockBg: 'gray' } }] }, { blocks: [pageBlockRender], resolveLink, wrap: false })
+    expect(html).toContain('data-bg-color="gray"')
+  })
+})
