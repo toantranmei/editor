@@ -515,7 +515,14 @@ export function createMemorySource(init: MemorySourceInit): MemorySource {
       const view = viewOf(viewId)
       const prop = props.value.find(p => p.id === view?.config.group_by?.prop)
       const groups: Group[] = []
-      if (prop) for (const [key, list] of groupsOf(viewId, q)) groups.push({ key, label: groupLabel(prop, key, people, titleById), count: list.length })
+      if (prop) {
+        // Every value of the database is a group, the ones the view's filters empty too (`total`: rows of the
+        // whole database).
+        const all = groupsOf(viewId, { filter: null })
+        const shown = groupsOf(viewId, q)
+        for (const key of all.keys()) if (!shown.has(key)) shown.set(key, [])
+        for (const [key, list] of shown) groups.push({ key, label: groupLabel(prop, key, people, titleById), count: list.length, total: all.get(key)?.length ?? 0 })
+      }
       return wait(groups)
     },
     async rowsInGroup(viewId, key, w, q) {

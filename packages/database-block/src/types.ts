@@ -383,7 +383,12 @@ export interface RowPreview {
 
 export interface RowWindow { offset: number, limit: number }
 export interface RowPage { rows: Row[], total: number }
-export interface Group { key: string | null, label: string, count: number }
+/**
+ * A group of a grouped view: `count` rows of the view (filtered); `total` rows of the whole database (the view's
+ * filters and search left out), when the source knows it. A group with `count` 0 is a column the filter emptied;
+ * "Hide empty groups" hides the ones with no row in the database (`total` 0; `count` 0 without a `total`).
+ */
+export interface Group { key: string | null, label: string, count: number, total?: number }
 export interface ChartResult { x: Array<string | number>, series: Array<{ name: string, data: number[] }> }
 export interface PivotResult {
   rows: string[][]
