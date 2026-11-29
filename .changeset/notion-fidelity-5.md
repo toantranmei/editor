@@ -1,4 +1,5 @@
 ---
+'@toantranmei/editor': minor
 '@toantranmei/database-block': minor
 ---
 
@@ -12,3 +13,11 @@ past the first is clipped), instead of squeezing every property to a sliver in a
 
 A filter chip says its operator unless it is the plain match: "Status: is not Alumni", "Tags: does not contain …"
 (it read "Status: Alumni" for a negated filter).
+
+Select and status options are Notion's tags: a stronger background with dark text in light mode, a saturated one
+with light text in dark mode (new palette tokens `palette.<color>.tagBg` / `tagText`, handed on by `[data-color]` as
+`--me-tint-tag-bg` / `--me-tint-tag-text`); a status dot keeps its color. With "Color columns", cards take a lighter
+tint of their column, and a default-colored tag stays default inside a colored column.
+
+Board columns, and the end of tables, lists and galleries, say "+ New page" like Notion (`m.newPage`; the toolbar
+keeps "New"); an empty column shows it as a card-sized box.

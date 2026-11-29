@@ -30,6 +30,8 @@ export interface DatabaseMessages {
   settings: string
   search: string
   newRow: string
+  /** The "+ New page" of a column, the end of a table / list / gallery (Notion's words; the toolbar says `newRow`). */
+  newPage: string
   deleteRows: string
   selected: string
   /** Filter builder. */
@@ -402,6 +404,7 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     settings: 'View settings',
     search: 'Search…',
     newRow: 'New',
+    newPage: 'New page',
     deleteRows: 'Delete',
     selected: '{count} selected',
     addFilter: 'Add filter',
@@ -764,6 +767,7 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     settings: 'Cài đặt chế độ xem',
     search: 'Tìm kiếm…',
     newRow: 'Mới',
+    newPage: 'Trang mới',
     deleteRows: 'Xoá',
     selected: 'Đã chọn {count}',
     addFilter: 'Thêm bộ lọc',
@@ -1134,6 +1138,7 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     settings: '视图设置',
     search: '搜索…',
     newRow: '新建',
+    newPage: '新页面',
     deleteRows: '删除',
     selected: '已选择 {count} 项',
     addFilter: '添加筛选',

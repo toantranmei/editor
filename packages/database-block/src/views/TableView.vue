@@ -1083,7 +1083,7 @@ defineExpose({ sel, checked, startEdit, pasteMatrix, store, rowVirtualizer, colV
             <!-- "+ New" in a group -->
             <template v-else-if="r.item?.kind === 'add'">
               <button v-if="db.canEditContent.value" type="button" class="me-db-new-row" :style="{ left: `${gutter}px` }" @click="newRow(r.item.seg)">
-                <Plus /> {{ m.newRow }}
+                <Plus /> {{ m.newPage }}
               </button>
             </template>
             <!-- Data row -->
@@ -1163,7 +1163,7 @@ defineExpose({ sel, checked, startEdit, pasteMatrix, store, rowVirtualizer, colV
         </div>
 
         <button v-if="!store?.grouped && db.canEditContent.value" type="button" class="me-db-new-row is-static" :style="{ left: `${gutter}px` }" :title="m.addRowBelow" @click="newRow()">
-          <Plus /> {{ m.newRow }}
+          <Plus /> {{ m.newPage }}
         </button>
 
         <!-- Footer: calculations -->

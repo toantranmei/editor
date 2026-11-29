@@ -38,17 +38,18 @@ export const primitive = {
     950: '#191919',
   },
   azure: { 400: '#4a9ff5', 500: '#2383e2', 600: '#0077d4' },
-  /** Content palette: `light`/`dark` × `text`/`bg`. */
+  /** Content palette: `light`/`dark` × `text`/`bg`, and the select / status option tags (Notion's tag colors: a
+   * stronger background with dark text in light mode, a saturated background with light text in dark mode). */
   tint: {
-    gray: { lightText: '#787774', lightBg: '#f1f1ef', darkText: '#9b9b9b', darkBg: '#2f2f2f' },
-    brown: { lightText: '#9f6b53', lightBg: '#f4eeee', darkText: '#ba856f', darkBg: '#4a3228' },
-    orange: { lightText: '#d9730d', lightBg: '#fbecdd', darkText: '#c77d48', darkBg: '#5c3b23' },
-    yellow: { lightText: '#cb912f', lightBg: '#fbf3db', darkText: '#ca984d', darkBg: '#564328' },
-    green: { lightText: '#448361', lightBg: '#edf3ec', darkText: '#529e72', darkBg: '#243d30' },
-    blue: { lightText: '#337ea9', lightBg: '#e7f3f8', darkText: '#5e87c9', darkBg: '#143a4e' },
-    purple: { lightText: '#9065b0', lightBg: '#f6f3f9', darkText: '#9d68d3', darkBg: '#3c2d49' },
-    pink: { lightText: '#c14c8a', lightBg: '#faf1f5', darkText: '#d15796', darkBg: '#4e2c3c' },
-    red: { lightText: '#d44c47', lightBg: '#fdebec', darkText: '#df5452', darkBg: '#522e2a' },
+    gray: { lightText: '#787774', lightBg: '#f1f1ef', darkText: '#9b9b9b', darkBg: '#2f2f2f', lightTagBg: '#e3e2e0', lightTagText: '#32302c', darkTagBg: '#5a5a5a', darkTagText: '#ffffffcf' },
+    brown: { lightText: '#9f6b53', lightBg: '#f4eeee', darkText: '#ba856f', darkBg: '#4a3228', lightTagBg: '#eee0da', lightTagText: '#442a1e', darkTagBg: '#603b2c', darkTagText: '#ffffffcf' },
+    orange: { lightText: '#d9730d', lightBg: '#fbecdd', darkText: '#c77d48', darkBg: '#5c3b23', lightTagBg: '#fadec9', lightTagText: '#49290e', darkTagBg: '#854c1d', darkTagText: '#ffffffcf' },
+    yellow: { lightText: '#cb912f', lightBg: '#fbf3db', darkText: '#ca984d', darkBg: '#564328', lightTagBg: '#fdecc8', lightTagText: '#402c1b', darkTagBg: '#89632a', darkTagText: '#ffffffcf' },
+    green: { lightText: '#448361', lightBg: '#edf3ec', darkText: '#529e72', darkBg: '#243d30', lightTagBg: '#dbeddb', lightTagText: '#1c3829', darkTagBg: '#2b593f', darkTagText: '#ffffffcf' },
+    blue: { lightText: '#337ea9', lightBg: '#e7f3f8', darkText: '#5e87c9', darkBg: '#143a4e', lightTagBg: '#d3e5ef', lightTagText: '#183347', darkTagBg: '#28456c', darkTagText: '#ffffffcf' },
+    purple: { lightText: '#9065b0', lightBg: '#f6f3f9', darkText: '#9d68d3', darkBg: '#3c2d49', lightTagBg: '#e8deee', lightTagText: '#412454', darkTagBg: '#492f64', darkTagText: '#ffffffcf' },
+    pink: { lightText: '#c14c8a', lightBg: '#faf1f5', darkText: '#d15796', darkBg: '#4e2c3c', lightTagBg: '#f5e0e9', lightTagText: '#4c2337', darkTagBg: '#69314c', darkTagText: '#ffffffcf' },
+    red: { lightText: '#d44c47', lightBg: '#fdebec', darkText: '#df5452', darkBg: '#522e2a', lightTagBg: '#ffe2dd', lightTagText: '#5d1715', darkTagBg: '#6e3630', darkTagText: '#ffffffcf' },
   } satisfies Record<PaletteName, Record<string, string>>,
   space: { 0: '0', 1: '2px', 2: '4px', 3: '6px', 4: '8px', 5: '12px', 6: '14px', 7: '16px', 8: '24px', 9: '32px' },
   rounded: { xs: '3px', sm: '4px', md: '6px', lg: '8px', full: '9999px' },
@@ -68,7 +69,9 @@ export const primitive = {
 const palette = (mode: 'light' | 'dark') => Object.fromEntries(PALETTE_NAMES.map(name => [name, {
   text: r(`tint.${name}.${mode}Text`),
   bg: r(`tint.${name}.${mode}Bg`),
-}])) as Record<PaletteName, { text: string, bg: string }>
+  tagText: r(`tint.${name}.${mode}TagText`),
+  tagBg: r(`tint.${name}.${mode}TagBg`),
+}])) as Record<PaletteName, { text: string, bg: string, tagText: string, tagBg: string }>
 
 /** Mode-independent semantic tokens. */
 export const semanticBase = {
@@ -482,8 +485,8 @@ export const component = {
     tagRadius: r('radius.sm'),
     tagGap: r('space.2'),
     tagFontSize: r('fontSize.sm'),
-    defaultTagBg: r('palette.gray.bg'),
-    defaultTagText: r('color.text'),
+    defaultTagBg: r('palette.gray.tagBg'),
+    defaultTagText: r('palette.gray.tagText'),
     swatchSize: r('fontSize.md'),
     avatarSize: '18px',
     avatarRadius: r('rounded.full'),

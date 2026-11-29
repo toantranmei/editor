@@ -202,7 +202,7 @@ const loadMore = (key: string | null | undefined) => (limits.value = { ...limits
         </div>
         </template>
         <button v-if="s.count > limitOf(s.key)" type="button" class="me-db-text-button" @click="loadMore(s.key)">{{ m.loadMore }}</button>
-        <button v-if="db.canEditContent.value" type="button" class="me-db-new-row is-card" @click="newCard(i, $event)"><Plus />{{ m.newRow }}</button>
+        <button v-if="db.canEditContent.value" type="button" class="me-db-new-row is-card" :class="{ 'is-empty': !s.count }" data-new-card @click="newCard(i, $event)"><Plus />{{ m.newPage }}</button>
       </div>
     </div>
     <div v-if="canAddGroup" class="me-db-column is-add">

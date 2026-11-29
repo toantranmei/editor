@@ -100,7 +100,7 @@ function newCard(e: MouseEvent) {
       >
         <template v-for="(row, i) in rowsOf(v.index)" :key="row === 'add' ? 'add' : row?.id ?? `p${i}`">
           <button v-if="row === 'add'" type="button" class="me-db-card is-new" :style="{ height: `${cardH}px` }" data-new-card @click="newCard($event)">
-            <Plus />{{ m.newRow }}
+            <Plus />{{ m.newPage }}
           </button>
           <button v-else-if="row" type="button" class="me-db-card" :data-row-id="row.id" :data-cc="db.colors(row).row" :style="{ height: `${cardH}px` }" @click="db.openRow(row.id, $event)">
             <CardCover v-if="preview.mode.value" :cover="preview.coverOf(row)!" />

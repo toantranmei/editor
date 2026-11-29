@@ -177,6 +177,6 @@ function newRow(e: MouseEvent) {
       </div>
     </div>
   </div>
-  <button v-if="db.canEditContent.value && !store?.grouped" type="button" class="me-db-new-row is-static is-list" data-new-row @click="newRow($event)"><Plus />{{ m.newRow }}</button>
+  <button v-if="db.canEditContent.value && !store?.grouped" type="button" class="me-db-new-row is-static is-list" data-new-row @click="newRow($event)"><Plus />{{ m.newPage }}</button>
   </div>
 </template>

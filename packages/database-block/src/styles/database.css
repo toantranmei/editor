@@ -147,7 +147,8 @@
   .me-db-toolbar .me-db-tool:not(.is-on):not(.me-db-new) { transition: opacity var(--me-duration-fast) ease; }
   .me-db:not(:hover):not(:focus-within) .me-db-toolbar .me-db-tool:not(.is-on):not([aria-expanded="true"]) { opacity: 0.45; }
   /* Status chips carry a dot in their group color, like Notion. */
-  .me-db-tag.is-status::before { width: calc(var(--me-space-3) + var(--me-space-1)); height: calc(var(--me-space-3) + var(--me-space-1)); flex: none; border-radius: var(--me-rounded-full); background: currentColor; content: ''; }
+  .me-db-tag.is-status::before { width: calc(var(--me-space-3) + var(--me-space-1)); height: calc(var(--me-space-3) + var(--me-space-1)); flex: none; border-radius: var(--me-rounded-full); background: var(--me-tint-text, currentColor); content: ''; }
+  .me-db-tag.is-status:not([data-color])::before { background: var(--me-database-muted-color); }
   .me-db-tag.is-status { border-radius: var(--me-rounded-full); }
   .me-db-badge {
     min-width: var(--me-font-size-md);
@@ -319,11 +320,13 @@
     height: var(--me-database-tag-height);
     padding: var(--me-database-tag-padding);
     border-radius: var(--me-database-tag-radius);
-    background: var(--me-tint-bg, var(--me-database-default-tag-bg));
-    color: var(--me-tint-text, var(--me-database-default-tag-text));
+    background: var(--me-tint-tag-bg, var(--me-database-default-tag-bg));
+    color: var(--me-tint-tag-text, var(--me-database-default-tag-text));
     font-size: var(--me-database-tag-font-size);
     white-space: nowrap;
   }
+  /* An option without a color is the default tag, even inside a colored board column (whose tint it would take). */
+  .me-db-tag:not([data-color]) { background: var(--me-database-default-tag-bg); color: var(--me-database-default-tag-text); }
   .me-db-tag-remove { display: inline-flex; color: inherit; opacity: 0.6; }
   .me-db-tag-remove:hover { opacity: 1; }
   .me-db-tag-remove svg { width: var(--me-font-size-xs); height: var(--me-font-size-xs); }
@@ -635,6 +638,8 @@
   .me-db-new-row.is-static { display: flex; }
   .me-db-new-row.is-card { position: static; height: auto; padding: var(--me-space-2); border-radius: var(--me-database-radius); }
   .me-db-new-row.is-card:hover { background: var(--me-database-hover-bg); }
+  /* An empty column: Notion's "+ New page" placeholder, a card-sized box. */
+  .me-db-new-row.is-card.is-empty { min-height: calc(var(--me-database-tag-height) * 2); border: var(--me-border-width-thin) solid var(--me-database-border); background: var(--me-database-card-bg); }
   .me-db-tf { justify-content: flex-end; color: var(--me-database-aggregate-color); text-align: right; }
   .me-db-tf.me-db-gutter { justify-content: flex-start; }
   .me-db-tf:hover { background: var(--me-database-hover-bg); }
@@ -882,7 +887,9 @@
 
   .me-db-board[data-size="s"] .me-db-column { width: calc(var(--me-database-column-width) * 0.8); }
   .me-db-board[data-size="l"] .me-db-column { width: calc(var(--me-database-column-width) * 1.25); }
+  /* "Color columns" (Notion's): the column takes its option's tint, its cards a lighter one of the same color. */
   .me-db-column.is-colored { background: var(--me-tint-bg, var(--me-database-column-bg)); }
+  .me-db-column.is-colored .me-db-card:not([data-cc]) { background: color-mix(in srgb, var(--me-tint-bg) 45%, var(--me-database-card-bg, var(--me-color-bg))); }
   .me-db-column.is-colored.is-over { background: var(--me-database-drop-bg); }
   .is-fit .me-db-cover-img { object-fit: contain; }
   .me-db-cover-empty { width: 100%; height: var(--me-font-size-lg); margin-top: calc(var(--me-database-cover-height) / 2 - var(--me-font-size-md)); color: var(--me-database-faint-color); }
