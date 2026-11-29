@@ -6,6 +6,7 @@ import { BlockDrop } from './block-drop'
 import { BlockId } from './block-id'
 import { BlockSelection } from './block-selection'
 import { FileDrop } from './file-drop'
+import { InitialCaret } from './initial-caret'
 import { MarkdownPaste } from './markdown-paste'
 import { Placeholder } from './placeholder'
 import { BgColor, BlockColor, TextColor } from './color-marks'
@@ -64,6 +65,7 @@ export function createExtensions({ blocks, undoRedo = true, ...config }: MeiExte
     MarkdownPaste,
     BlockDrop,
     BlockSelection,
+    InitialCaret,
     UnknownBlock,
     UnknownInline,
     ...collectExtensions(blocks),
