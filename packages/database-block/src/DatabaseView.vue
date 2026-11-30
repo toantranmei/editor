@@ -9,11 +9,14 @@ import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
 import FilterBar from './components/FilterBar.vue'
 import Toolbar from './components/Toolbar.vue'
 import TitleMenu from './components/TitleMenu.vue'
+import ViewSkeleton from './components/ViewSkeleton.vue'
 import ViewTabs from './components/ViewTabs.vue'
+import { layouts } from './layout'
 import { createContext, DB_KEY } from './context'
 import { type DatabaseMessages, databaseMessages } from './messages'
 import { takeNewDatabase } from './new-database'
 import type { DatabaseBlockOptions, DatabaseSource, OpenMode } from './types'
+import { isImageIcon } from './util'
 import BoardView from './views/BoardView.vue'
 import CalendarView from './views/CalendarView.vue'
 import ChartView from './views/ChartView.vue'
@@ -31,6 +34,11 @@ const props = withDefaults(defineProps<{
   databaseId: string
   /** Current view (`v-model:view-id`); the first view when missing or unknown. */
   viewId?: string | null
+  /**
+   * The views of a linked database block (`v-model:views`), shown as its tabs instead of the database's own views;
+   * a view added from its tabs joins the list.
+   */
+  views?: readonly string[] | null
   locale?: LocaleName
   messages?: Partial<Record<LocaleName, Partial<DatabaseMessages>>> | null
   options?: Partial<DatabaseBlockOptions>
@@ -44,9 +52,10 @@ const props = withDefaults(defineProps<{
   showTitle?: boolean | null
   /** Theme scope for popovers teleported to <body>. Default: a plain `.me-scope`. */
   scope?: Record<string, unknown> | null
-}>(), { viewId: null, locale: 'vi', messages: null, options: () => ({}), editable: true, full: false, showTitle: null, scope: null })
+}>(), { viewId: null, views: null, locale: 'vi', messages: null, options: () => ({}), editable: true, full: false, showTitle: null, scope: null })
 const emit = defineEmits<{
   'update:viewId': [viewId: string]
+  'update:views': [views: string[]]
   'open': [databaseId: string, event?: MouseEvent]
   /** A row was opened (also sent to `options.openRow` / `source.openRow`). */
   'openRow': [rowId: string, mode: OpenMode, event?: MouseEvent | KeyboardEvent]
@@ -64,6 +73,8 @@ if (typeof document !== 'undefined' && !document.getElementById('mei-editor-toke
 
 const localView = ref<string | null>(props.viewId)
 watch(() => props.viewId, v => (localView.value = v))
+const localViews = ref<readonly string[] | null>(props.views)
+watch(() => props.views, v => (localViews.value = v))
 const search = ref('')
 const m = computed(() => databaseMessages(props.locale, props.messages ?? props.options.messages))
 const db = createContext({
@@ -71,6 +82,11 @@ const db = createContext({
   databaseId: props.databaseId,
   options: props.options,
   viewId: () => localView.value,
+  views: () => localViews.value,
+  onViews: (ids) => {
+    localViews.value = ids
+    emit('update:views', ids)
+  },
   m: () => m.value,
   locale: () => props.locale,
   editable: () => props.editable,
@@ -85,11 +101,19 @@ function select(id: string) {
   emit('update:viewId', id)
 }
 const type = computed(() => db.view.value?.type ?? 'table')
+// The layout of this block's view, remembered for its skeleton next time (layout.ts; the node view keys it the same).
+const layoutKey = computed(() => `${props.databaseId}:${props.viewId ?? ''}`)
+const lastLayout = computed(() => layouts.get(layoutKey.value)?.type)
+watch([() => db.view.value?.type, layoutKey], ([t, key]) => {
+  if (t && !props.full) layouts.set(key, { type: t })
+}, { immediate: true })
 const VIEWS = { table: TableView, board: BoardView, calendar: CalendarView, timeline: TimelineView, gallery: GalleryView, list: ListView, chart: ChartView, pivot: PivotView, form: FormView, feed: FeedView, dashboard: DashboardView }
 const viewRef = ref<{ newRow?: (seg?: number, top?: boolean) => void } | null>(null)
 
 // ── Title: `source.meta.title`, saved while typing (debounced) and on blur / Enter ──
-const singleView = computed(() => db.source.views.value.length <= 1)
+const singleView = computed(() => db.views.value.length <= 1)
+/** The database's icon before its title: its image (Notion's uploaded icons) wins over its emoji. */
+const metaIcon = computed(() => props.source.meta.value?.icon_image || props.source.meta.value?.icon || null)
 const titleShown = computed(() => (props.showTitle ?? !props.full) && db.view.value?.config.show_title !== false)
 const metaTitle = computed(() => props.source.meta.value?.title ?? '')
 const title = ref(metaTitle.value)
@@ -167,7 +191,7 @@ defineExpose({ db, view: viewRef })
   <div class="me-db" :class="{ 'is-full': full, 'is-readonly': !db.canEditContent.value, 'has-title': titleShown }" :data-view-type="type" @keydown="onUndoKey">
     <!-- Like Notion: with one view there's no tab bar; "+" (add view) follows the title and the toolbar shares its row. -->
     <div v-if="titleShown" class="me-db-header" :class="{ 'is-single': singleView }">
-      <span v-if="source.meta.value?.icon" class="me-db-icon" aria-hidden="true">{{ source.meta.value.icon }}</span>
+      <span v-if="metaIcon" class="me-db-icon" aria-hidden="true"><img v-if="isImageIcon(metaIcon)" :src="metaIcon" alt="" class="me-db-icon-image" decoding="async"><template v-else>{{ metaIcon }}</template></span>
       <input
         ref="titleInput"
         v-model="title"
@@ -197,6 +221,6 @@ defineExpose({ db, view: viewRef })
     </div>
     <FilterBar />
     <component :is="VIEWS[type]" v-if="db.view.value" ref="viewRef" :key="db.view.value.id" :full="full" />
-    <div v-else class="me-db-empty is-loading">{{ m.loading }}</div>
+    <ViewSkeleton v-else :type="lastLayout" :text="m.loading" />
   </div>
 </template>

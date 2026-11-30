@@ -9,6 +9,7 @@ import { type ColumnDef, type ColumnSizingState, getCoreRowModel, useVueTable } 
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { componentTokens } from '@toantranmei/editor'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { bleedRoot } from '../bleed'
 import { aggregatesFor, formatAggregate } from '../aggregates'
 import CellEditor from '../components/CellEditor.vue'
 import CellValue from '../components/CellValue.vue'
@@ -27,7 +28,7 @@ import type { Item } from '../row-store'
 import { toTsv, parseTsv } from '../tsv'
 import type { Prop, Row, SelectOption } from '../types'
 import { useRowStore } from '../use-rows'
-import { cellValue, cssPx, duplicateRows, isReadOnly, pageIcon } from '../util'
+import { cellValue, cssPx, duplicateRows, isReadOnly } from '../util'
 import { displayText, optionById, parseText } from '../values'
 
 const props = withDefaults(defineProps<{ full?: boolean }>(), { full: false })
@@ -58,20 +59,6 @@ watch(scroller, (el) => {
  */
 const wrap = ref<HTMLElement | null>(null)
 const bleed = ref({ left: 0, right: 0 })
-const SCROLLS = /(auto|scroll|overlay)/
-/**
- * What the table may reach out to: the nearest ancestor that scrolls (Notion's page scroller, a peek panel) or that
- * the host marks with `data-me-bleed-root` (a page that scrolls the document, e.g. its main column). None: no bleed,
- * so a table never spreads over a sidebar or the whole window.
- */
-function bleedRoot(el: HTMLElement): HTMLElement | null {
-  for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
-    if (p.hasAttribute('data-me-bleed-root')) return p
-    const s = getComputedStyle(p)
-    if (SCROLLS.test(s.overflowY) || SCROLLS.test(s.overflowX)) return p
-  }
-  return null
-}
 function measureBleed() {
   const el = wrap.value
   const root = el && db.options.bleed !== false ? bleedRoot(el) : null
@@ -1083,7 +1070,7 @@ defineExpose({ sel, checked, startEdit, pasteMatrix, store, rowVirtualizer, colV
             <!-- "+ New" in a group -->
             <template v-else-if="r.item?.kind === 'add'">
               <button v-if="db.canEditContent.value" type="button" class="me-db-new-row" :style="{ left: `${gutter}px` }" @click="newRow(r.item.seg)">
-                <Plus /> {{ m.newRow }}
+                <Plus /> {{ m.newPage }}
               </button>
             </template>
             <!-- Data row -->
@@ -1137,7 +1124,7 @@ defineExpose({ sel, checked, startEdit, pasteMatrix, store, rowVirtualizer, colV
                     >
                       <ChevronDown v-if="isExpanded(r.row.id)" /><ChevronRight v-else />
                     </button>
-                    <RowIcon v-if="sl.col === 0 && cols[0]?.type === 'title' && pageIcon(db.view.value, r.row)" :icon="pageIcon(db.view.value, r.row)!" />
+                    <RowIcon v-if="sl.col === 0 && cols[0]?.type === 'title' && db.rowIcon(r.row)" :icon="db.rowIcon(r.row)!" />
                     <CellValue v-if="cols[sl.col]" :prop="cols[sl.col]!" :value="valueAt(r.row, sl.col)" :row="r.row" />
                     <span v-if="sl.col === 0 && parentTitle(r.row)" class="me-db-parent-label is-cell" :title="m.parentItem"><CornerDownRight />{{ parentTitle(r.row) }}</span>
                     <button
@@ -1163,7 +1150,7 @@ defineExpose({ sel, checked, startEdit, pasteMatrix, store, rowVirtualizer, colV
         </div>
 
         <button v-if="!store?.grouped && db.canEditContent.value" type="button" class="me-db-new-row is-static" :style="{ left: `${gutter}px` }" :title="m.addRowBelow" @click="newRow()">
-          <Plus /> {{ m.newRow }}
+          <Plus /> {{ m.newPage }}
         </button>
 
         <!-- Footer: calculations -->

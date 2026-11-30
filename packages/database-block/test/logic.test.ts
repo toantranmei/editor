@@ -8,7 +8,7 @@ import { RowStore } from '../src/row-store'
 import { duplicateRows, positionAfter, uuidv7 } from '../src/util'
 import { colorsOf } from '../src/colors'
 import { withHistory } from '../src/history'
-import { resolveValue, resolveValues, runActions, safeUrl, triggered, type TriggerEvent } from '../src/actions'
+import { normalizeButtonProp, resolveValue, resolveValues, runActions, safeUrl, stepsForSave, triggered, type TriggerEvent } from '../src/actions'
 import type { Automation, DbAction } from '../src/types'
 import { draftKey, localDraftStore, parseDraft } from '../src/drafts'
 
@@ -286,6 +286,9 @@ describe('button actions', () => {
   it('resolves dynamic values (today, now, me) and literals', () => {
     expect(resolveValue({ prop: 'due', dynamic: 'today' }, props[1]!, { now })).toEqual({ start: '2026-11-04' })
     expect(resolveValue({ prop: 'due', dynamic: 'now' }, props[1]!, { now })).toEqual({ start: now.toISOString() })
+    // "Today" is the user's own calendar day, also just after local midnight (in UTC that is still yesterday east of it).
+    expect(resolveValue({ prop: 'due', dynamic: 'today' }, props[1]!, { now: new Date(2026, 10, 4, 0, 5) })).toEqual({ start: '2026-11-04' })
+    expect(resolveValue({ prop: 'due', dynamic: 'today' }, props[1]!, { now: new Date(2026, 10, 4, 23, 55) })).toEqual({ start: '2026-11-04' })
     expect(resolveValue({ prop: 'owner', dynamic: 'me' }, props[2]!, { currentUserId: 'u1' })).toEqual(['u1'])
     expect(resolveValue({ prop: 'owner', dynamic: 'me' }, props[2]!, {})).toBeUndefined()
     expect(resolveValue({ prop: 'status', value: 'done' }, props[3]!, {})).toBe('done')
@@ -307,12 +310,12 @@ describe('button actions', () => {
     }
     const row = { id: 'r1', position: 'a0', values: { link: 'example.com/a' } }
     const actions: DbAction[] = [
-      { id: '1', type: 'set_values', values: [{ prop: 'status', value: 'done' }, { prop: 'due', dynamic: 'today' }] },
-      { id: '2', type: 'add_row', values: [{ prop: 'name', value: 'Follow-up' }], open: true },
+      { id: '1', type: 'set_props', values: [{ prop: 'status', value: 'done' }, { prop: 'due', dynamic: 'today' }] },
+      { id: '2', type: 'add_row', database_id: 'db1', values: [{ prop: 'name', value: 'Follow-up' }], open: true },
       { id: '3', type: 'open_url', prop: 'link' },
       { id: '4', type: 'show_confirm', message: 'Really?' },
       { id: '5', type: 'open_url', url: 'javascript:alert(1)' },
-      { id: '6', type: 'set_values', values: [{ prop: 'name', value: 'After' }] },
+      { id: '6', type: 'set_props', values: [{ prop: 'name', value: 'After' }] },
     ]
     const asked: string[] = []
     await runActions(actions, row, { ...env, confirm: (msg) => { asked.push(msg); return false } })
@@ -348,6 +351,47 @@ describe('button actions', () => {
     const after = (await inner.rows(view.id, { offset: 0, limit: 3 })).rows.find(r => r.id === r0.id)!
     expect(after.values.name).toBe(before)
     expect(h.canUndo.value).toBe(false)
+  })
+})
+
+describe('button steps for saving', () => {
+  const p = (config: Prop['config']): Prop => ({ id: 'btn', name: 'Btn', type: 'button', position: 'a0', config })
+  it('writes the shared schema: set_props, own database, URLs with a scheme or empty', () => {
+    const saved = normalizeButtonProp(p({ label: 'Go', actions: [
+      { id: '1', type: 'set_values', values: [] },
+      { id: '2', type: 'add_row', values: [] },
+      { id: '3', type: 'open_url', url: ' example.com/a ' },
+      { id: '4', type: 'open_url', url: 'ftp://files.example' },
+      { id: '5', type: 'open_url', url: 'localhost:3000/x' },
+      { id: '6', type: 'open_url', url: 'javascript:alert(1)' },
+      { id: '7', type: 'open_url', url: '   ' },
+      { id: '8', type: 'open_url', prop: 'link' },
+      { id: '9', type: 'open_url', url: 'mailto:a@b.c' },
+    ] as never }), 'db1')
+    expect(saved.config!.actions).toEqual([
+      { id: '1', type: 'set_props', values: [] },
+      { id: '2', type: 'add_row', database_id: 'db1', values: [] },
+      { id: '3', type: 'open_url', url: 'https://example.com/a' },
+      { id: '4', type: 'open_url', url: '' },
+      { id: '5', type: 'open_url', url: '' },
+      { id: '6', type: 'open_url', url: '' },
+      { id: '7', type: 'open_url', url: '' },
+      { id: '8', type: 'open_url', prop: 'link' },
+      { id: '9', type: 'open_url', url: 'mailto:a@b.c' },
+    ])
+    // other properties and buttons without steps pass as they are
+    const text: Prop = { id: 't', name: 'T', type: 'text', position: 'a1' }
+    expect(normalizeButtonProp(text, 'db1')).toBe(text)
+    const bare = p({ label: 'x' })
+    expect(normalizeButtonProp(bare, 'db1')).toBe(bare)
+  })
+
+  it('is what every property write of the block carries (rename, duplicate, a cached older button)', async () => {
+    const inner = createMemorySource(sampleDatabase(3))
+    const written: Prop[] = []
+    const source = stepsForSave({ ...inner, upsertProp: (prop: Prop) => void written.push(prop) } as typeof inner, 'db1')
+    source.upsertProp({ ...p({ actions: [{ id: '1', type: 'set_values', values: [] }, { id: '2', type: 'open_url', url: 'example.com' }] as never }), name: 'Renamed' })
+    expect(written[0]!.config!.actions).toEqual([{ id: '1', type: 'set_props', values: [] }, { id: '2', type: 'open_url', url: 'https://example.com' }])
   })
 })
 

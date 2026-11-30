@@ -1,6 +1,8 @@
-import { AudioLines, AtSign, CodeXml, File, Film, Radical, Sigma, TableOfContents, Workflow } from '@lucide/vue'
+import { AudioLines, AtSign, ChevronsRight, CodeXml, File, Film, MousePointerClick, Radical, Sigma, TableOfContents, Workflow } from '@lucide/vue'
 import { type BlockType, isNode } from '../block-items'
 import { defineBlock } from '../define-block'
+import { Breadcrumb, type BreadcrumbOptions } from '../extensions/breadcrumb'
+import { Button, type ButtonOptions } from '../extensions/button'
 import { CodeBlock } from '../extensions/code-block'
 import { EmojiSuggestion } from '../extensions/emoji'
 import { FileBlock, type FileBlockOptions, type FileKind } from '../extensions/file-block'
@@ -81,7 +83,7 @@ export const file = defineBlock<FileBlockOptions>({
 /** `@` mentions: dates built in; people/pages via `mention.configure({ search })`. */
 export const mention = defineBlock<MentionOptions>({
   name: 'mention',
-  defaults: { search: null, onClick: null, onRemind: null, reminderHelpUrl: null },
+  defaults: { search: null, onClick: null, onRemind: null, reminderHelpUrl: null, pageIcon: null },
   extensions: o => [MentionNode.configure(o)],
   items: () => [{
     id: 'mention',
@@ -109,5 +111,40 @@ export const html = defineBlock<HtmlBlockOptions>({
     keywords: ['html', 'code', 'widget', 'interactive', 'prototype', 'nhung', 'tuong tac', '网页', '交互'],
     insert: c => c.insertHtmlBlock(),
     matches: isNode('htmlBlock'),
+  }],
+})
+
+/** The path of parent pages. `breadcrumb.configure({ path, open })`: the host gives the path and opens pages. */
+export const breadcrumb = defineBlock<BreadcrumbOptions>({
+  name: 'breadcrumb',
+  defaults: { path: null, open: null },
+  nodes: ['breadcrumb'],
+  extensions: o => [Breadcrumb.configure(o)],
+  items: () => [{
+    id: 'breadcrumb',
+    icon: ChevronsRight,
+    group: 'advanced',
+    keywords: ['breadcrumb', 'path', 'parent', 'duong dan', '面包屑', '路径'],
+    insert: c => c.setBreadcrumb(),
+    matches: isNode('breadcrumb'),
+  }],
+})
+
+/**
+ * Buttons that run actions (insert blocks, open a link; database rows and pages through the host).
+ * `button.configure({ onAction })` runs `add_row`, `set_props` and `open_page`.
+ */
+export const button = defineBlock<ButtonOptions>({
+  name: 'button',
+  defaults: { onAction: null },
+  nodes: ['button'],
+  extensions: o => [Button.configure(o)],
+  items: () => [{
+    id: 'button',
+    icon: MousePointerClick,
+    group: 'advanced',
+    keywords: ['button', 'action', 'nut', 'automation', '按钮'],
+    insert: c => c.setButton(),
+    matches: isNode('button'),
   }],
 })

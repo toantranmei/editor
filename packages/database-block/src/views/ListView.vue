@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** List view: one line per row (title + card properties), virtualized, optionally grouped. Click opens the row. */
+/**
+ * List view: one line per row (title + card properties), virtualized, optionally grouped. Click opens the row. Inline,
+ * it lies in the page flow like Notion's and shows `load_limit` lines (default 50) with "Load more".
+ */
 import { ChevronDown, ChevronRight, CornerDownRight, FileText, Plus } from '@lucide/vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { componentTokens } from '@toantranmei/editor'
@@ -13,9 +16,10 @@ import type { Item } from '../row-store'
 import { useSubItems } from '../sub-items'
 import type { Row } from '../types'
 import { useRowStore } from '../use-rows'
-import { cellValue, cssPx, isEmptyValue, pageIcon } from '../util'
+import { cellValue, cssPx, isEmptyValue } from '../util'
+import { displayText } from '../values'
 
-defineProps<{ full?: boolean }>()
+const props = defineProps<{ full?: boolean }>()
 const db = useDb()
 const m = computed(() => db.m.value)
 const store = useRowStore(db)
@@ -93,8 +97,15 @@ watch(() => [db.view.value?.id, sub.prop.value?.id, sub.nested.value, JSON.strin
   tops.value = []
   open.value = new Set()
 })
+/** Load limit (inline): `load_limit` lines (default 50; 0 = no limit, the old scroll box), then "Load more". */
+const loadLimit = computed(() => (props.full ? 0 : (db.view.value?.config.load_limit ?? 50)))
+const flow = computed(() => loadLimit.value > 0)
+const shownLines = ref(0)
+watch(() => [db.view.value?.id, loadLimit.value], () => (shownLines.value = loadLimit.value), { immediate: true })
+const limited = computed(() => flow.value && count.value > shownLines.value)
+const remaining = computed(() => Math.max(0, count.value - shownLines.value))
 const virtualizer = useVirtualizer(computed(() => ({
-  count: count.value,
+  count: limited.value ? shownLines.value : count.value,
   getScrollElement: () => scroller.value,
   estimateSize: (i: number) => (itemAt(i)?.kind === 'group' ? groupH.value : rowH.value),
   overscan: 10,
@@ -127,7 +138,7 @@ function newRow(e: MouseEvent) {
 
 <template>
   <div class="me-db-list-wrap">
-  <div ref="scroller" class="me-db-scroll me-db-list" :class="{ 'is-full': full }" :style="{ height: `${virtualizer.getTotalSize()}px` }" role="list">
+  <div ref="scroller" class="me-db-scroll me-db-list" :class="{ 'is-full': full, 'is-flow': flow }" :style="{ height: `${virtualizer.getTotalSize()}px` }" role="list">
     <div class="me-db-virtual" :style="{ height: `${virtualizer.getTotalSize()}px` }">
       <div
         v-for="it in items"
@@ -159,14 +170,16 @@ function newRow(e: MouseEvent) {
           </button>
           <span v-else-if="sub.nested.value" class="me-db-subtoggle-space" />
           <button type="button" class="me-db-list-open me-db-list-row" :data-row-id="it.row.id" :data-cc="db.colors(it.row).row" @click="db.openRow(it.row.id, $event)">
-            <RowIcon v-if="pageIcon(db.view.value, it.row)" :icon="pageIcon(db.view.value, it.row)!" />
+            <RowIcon v-if="db.rowIcon(it.row)" :icon="db.rowIcon(it.row)!" />
             <FileText v-else-if="db.view.value?.config.show_page_icon !== false" class="me-db-menu-icon" />
             <span class="me-db-list-title">{{ title ? String(cellValue(it.row, title) ?? '') || m.untitled : m.untitled }}</span>
             <span v-if="!sub.nested.value && sub.parentTitle(it.row)" class="me-db-parent-label" :title="m.parentItem"><CornerDownRight />{{ sub.parentTitle(it.row) }}</span>
           </button>
           <span class="me-db-list-props">
             <template v-for="p in shown" :key="p!.id">
-              <CellValue v-if="p!.type === 'button' || !isEmptyValue(cellValue(it.row, p!))" :prop="p!" :value="cellValue(it.row, p!)" :row="it.row" compact />
+              <span v-if="p!.type === 'button' || !isEmptyValue(cellValue(it.row, p!))" class="me-db-list-prop" :data-prop-id="p!.id" :title="displayText(p!, cellValue(it.row, p!), db.valueCtx.value) || undefined">
+                <CellValue :prop="p!" :value="cellValue(it.row, p!)" :row="it.row" compact />
+              </span>
             </template>
           </span>
         </template>
@@ -174,6 +187,9 @@ function newRow(e: MouseEvent) {
       </div>
     </div>
   </div>
-  <button v-if="db.canEditContent.value && !store?.grouped" type="button" class="me-db-new-row is-static is-list" data-new-row @click="newRow($event)"><Plus />{{ m.newRow }}</button>
+  <button v-if="limited" type="button" class="me-db-text-button me-db-load-more" data-load-more @click="shownLines += loadLimit">
+    {{ m.loadMore }} <span class="me-db-hint">({{ remaining }})</span>
+  </button>
+  <button v-else-if="db.canEditContent.value && !store?.grouped" type="button" class="me-db-new-row is-static is-list" data-new-row @click="newRow($event)"><Plus />{{ m.newPage }}</button>
   </div>
 </template>

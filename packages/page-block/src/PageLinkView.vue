@@ -6,6 +6,7 @@
 import { FileQuestion, FileText } from '@lucide/vue'
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
 import { computed, type Ref, shallowRef, watch } from 'vue'
+import { iconImageSrc } from '@toantranmei/editor'
 import { pageMessages } from './messages'
 import type { PageBlockOptions, PageInfo } from './types'
 
@@ -27,6 +28,8 @@ const info = computed<PageInfo | null | undefined>(() => (pageId.value ? (source
 const state = computed(() => (info.value === undefined ? 'loading' : info.value === null ? 'missing' : 'ok'))
 const title = computed(() => info.value?.title?.trim() ?? '')
 const icon = computed(() => info.value?.icon?.trim() || null)
+/** A page icon that is an image (Notion's uploaded icons): shown as the image. */
+const iconImage = computed(() => iconImageSrc(icon.value))
 const label = computed(() => {
   if (state.value === 'loading') return m.value.loading
   if (state.value === 'missing') return m.value.notFound
@@ -57,6 +60,8 @@ function onKeydown(event: KeyboardEvent) {
     :class="{ 'is-selected': selected, 'is-loading': state === 'loading', 'is-missing': state === 'missing' }"
     data-type="page-link"
     :data-page-id="pageId ?? undefined"
+    :data-text-color="node.attrs.blockColor || undefined"
+    :data-bg-color="node.attrs.blockBg || undefined"
   >
     <a
       class="me-page-link-row"
@@ -71,6 +76,7 @@ function onKeydown(event: KeyboardEvent) {
     >
       <span class="me-page-link-icon" aria-hidden="true">
         <FileQuestion v-if="state === 'missing'" />
+        <img v-else-if="iconImage" class="me-page-link-image" :src="iconImage" alt="">
         <span v-else-if="icon" class="me-page-link-emoji">{{ icon }}</span>
         <component :is="defaultIcon" v-else />
       </span>

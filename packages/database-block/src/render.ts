@@ -1,15 +1,25 @@
 import type { BlockRenderers, NodeRenderer, RenderBlock, RenderContext } from '@toantranmei/editor/render'
 import { type DatabaseMessages, databaseMessages } from './messages'
 import type { DatabaseBlockOptions, FileValue, Prop, Row, View } from './types'
-import { byPosition, cellValue, isEmptyValue, isImageIcon, pageIcon, visibleProps } from './util'
+import { blockViews, byPosition, cellValue, isEmptyValue, isImageIcon, pageIcon, visibleProps } from './util'
 import { displayText, optionById } from './values'
+
+/** An icon (an emoji, or an image URL) as a `<span class>`, the image as an `<img>` inside; '' for none. */
+function iconHtml(icon: string | null | undefined, ctx: RenderContext, cls: string): string {
+  if (!icon) return ''
+  if (isImageIcon(icon)) {
+    const src = ctx.safeUrl(icon, 'media')
+    return src ? `<span class="${cls}" aria-hidden="true"><img class="${cls}-image is-image"${ctx.attr('src', src)} alt="" loading="lazy"></span>` : ''
+  }
+  return `<span class="${cls}" aria-hidden="true">${ctx.escape(icon)}</span>`
+}
 
 /**
  * What the server passes for one database in `renderHTML(doc, { data: { databases: { [id]: … } } })`:
  * schema plus the first rows of the view (the public-page server sends ≤ 200).
  */
 export interface StaticDatabase {
-  meta?: { title?: string, icon?: string | null } | null
+  meta?: { title?: string, icon?: string | null, icon_image?: string | null } | null
   props: Prop[]
   views: View[]
   /** Rows already filtered / sorted for the view being rendered. */
@@ -71,11 +81,11 @@ export function renderStaticDatabase(
   rowHref?: (rowId: string) => string | null,
 ): string {
   const views = [...db.views].sort(byPosition)
-  const view = views.find(v => v.id === viewId) ?? views[0]
+  const view = views.find(v => v.id === viewId) ?? blockViews(views)[0]
   const props = visibleProps(view, db.props)
   const locale = ctx.locale
   const title = db.meta?.title?.trim() || m.untitled
-  const icon = db.meta?.icon ? `<span class="me-db-icon" aria-hidden="true">${ctx.escape(db.meta.icon)}</span>` : ''
+  const icon = iconHtml(db.meta?.icon_image || db.meta?.icon, ctx, 'me-db-icon')
   // The row link goes on the `title` property (plain text, so no nested <a>). Without one in view, a small
   // leading cell carries the link instead of wrapping another column (which may hold links of its own).
   const titleProp = props.find(p => p.type === 'title')
@@ -88,7 +98,7 @@ export function renderStaticDatabase(
     if (p === titleProp) {
       content ||= `<span class="me-db-muted">${ctx.escape(m.untitled)}</span>`
       const rowIcon = pageIcon(view, r)
-      if (rowIcon && !isImageIcon(rowIcon)) content = `<span class="me-db-row-icon" aria-hidden="true">${ctx.escape(rowIcon)}</span>${content}`
+      if (rowIcon) content = `${iconHtml(rowIcon, ctx, 'me-db-row-icon')}${content}`
       const href = hrefOf(r)
       if (href) content = `<a class="me-db-row-link"${ctx.attr('href', href)}>${content}</a>`
     }
@@ -103,7 +113,8 @@ export function renderStaticDatabase(
   const more = total > db.rows.length ? `<p class="me-db-static-more">+${total - db.rows.length} ${ctx.escape(m.more)}</p>` : ''
   const tabs = view ? `<div class="me-db-static-view">${ctx.escape(view.name || m.viewTypes[view.type])}</div>` : ''
   const empty = db.rows.length ? '' : `<p class="me-db-static-more">${ctx.escape(m.noData)}</p>`
-  return `<div class="me-db-header">${icon}<span class="me-db-static-title">${ctx.escape(title)}</span></div>${tabs}`
+  const header = view?.config.show_title === false ? '' : `<div class="me-db-header">${icon}<span class="me-db-static-title">${ctx.escape(title)}</span></div>`
+  return `${header}${tabs}`
     + `<div class="me-db-static-scroll"><table class="me-db-static-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>${empty}${more}`
 }
 
@@ -116,16 +127,17 @@ export function databaseRenderers(options: Partial<RenderOptions> = {}): BlockRe
   const databaseView: NodeRenderer = (node, ctx) => {
     const m = databaseMessages(ctx.locale, options.messages)
     const id = typeof node.attrs?.databaseId === 'string' ? node.attrs.databaseId : null
-    const viewId = typeof node.attrs?.viewId === 'string' ? node.attrs.viewId : null
     const all = ctx.options.data?.databases as Record<string, StaticDatabase | null | undefined> | undefined
     const db = id ? all?.[id] : null
+    const listed = Array.isArray(node.attrs?.views) ? (node.attrs.views as unknown[]).filter((v): v is string => typeof v === 'string') : null
+    const viewId = typeof node.attrs?.viewId === 'string' ? node.attrs.viewId : (db && listed?.length ? blockViews(db.views, listed)[0]?.id ?? null : null)
     const open = `<div class="me-db-node is-static${node.attrs?.inline === false ? ' is-link' : ''}" data-type="database-view"${ctx.attr('data-database-id', id)}${ctx.attr('data-view-id', viewId)}${ctx.blockAttrs(node)}>`
     if (node.attrs?.inline === false) {
       const link = id && ctx.options.resolveLink ? ctx.options.resolveLink(id) : null
       const title = link?.title?.trim() || db?.meta?.title?.trim() || m.untitled
       const href = link ? ctx.safeUrl(link.href, 'link') : null
-      const icon = link?.icon || db?.meta?.icon
-      const row = `<span class="me-db-link-icon" aria-hidden="true">${icon ? ctx.escape(icon) : ctx.icon('fileText')}</span><span class="me-db-link-title">${ctx.escape(title)}</span>`
+      const icon = link?.icon || db?.meta?.icon_image || db?.meta?.icon
+      const row = `${iconHtml(icon, ctx, 'me-db-link-icon') || `<span class="me-db-link-icon" aria-hidden="true">${ctx.icon('fileText')}</span>`}<span class="me-db-link-title">${ctx.escape(title)}</span>`
       return `${open}${href ? `<a class="me-db-link-row"${ctx.attr('href', href)}>${row}</a>` : `<span class="me-db-link-row">${row}</span>`}</div>`
     }
     if (!db) return `${open}<div class="me-db-empty is-missing">${ctx.escape(m.notFound)}</div></div>`

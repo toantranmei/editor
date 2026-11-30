@@ -30,3 +30,18 @@ describe('pageLink render hook', () => {
     expect(html).not.toContain('javascript:')
   })
 })
+
+describe('pageLink colors', () => {
+  it('renders the block colors', () => {
+    const html = renderHTML({ type: 'doc', content: [{ type: 'pageLink', attrs: { pageId: 'p1', blockBg: 'gray' } }] }, { blocks: [pageBlockRender], resolveLink, wrap: false })
+    expect(html).toContain('data-bg-color="gray"')
+  })
+})
+
+describe('pageLink image icons', () => {
+  it('an icon that is an image URL shows as an image', () => {
+    const src = '/api/v1/files/0192f0c0-0000-7000-8000-000000000000'
+    const html = renderHTML({ type: 'doc', content: [{ type: 'pageLink', attrs: { pageId: 'p1' } }] }, { blocks: [pageBlockRender], resolveLink: () => ({ href: '/x', title: 'Logo', icon: src }), wrap: false })
+    expect(html).toContain(`<img class="me-page-link-image" src="${src}" alt="">`)
+  })
+})

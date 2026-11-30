@@ -159,6 +159,9 @@ describe('rendering', () => {
     await wrapper.find('a').trigger('click', { metaKey: true })
     expect(a.open).not.toHaveBeenCalled()
 
+    // a reader who selects the link has touched the page (until then InitialCaret moves a start-of-document node
+    // selection to the first text position)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))
     editor.commands.setNodeSelection(0)
     expect(editor.state.selection).toBeInstanceOf(NodeSelection)
     const enter = new KeyboardEvent('keydown', { key: 'Enter' })
@@ -254,5 +257,33 @@ describe('slash items', () => {
     expect(popover()).toBeNull()
     expect(links(editor).map(n => n.attrs!.pageId)).toEqual(['a'])
     expect(a.open).not.toHaveBeenCalled()
+  })
+})
+
+describe('page link colors', () => {
+  it('a page link keeps a background or a text color (Notion `<page color>`) and shows it', async () => {
+    const a = fakeAdapter()
+    a.page('p1').value = { title: 'Daily' }
+    const doc: JSONContent = { type: 'doc', content: [
+      { type: PAGE_LINK_NODE, attrs: { pageId: 'p1', blockBg: 'gray' } },
+      { type: PAGE_LINK_NODE, attrs: { pageId: 'p1', blockColor: 'red' } },
+    ] }
+    const { editor, wrapper } = setup(a, doc)
+    await flushPromises()
+    expect(links(editor).map(n => [n.attrs?.blockBg ?? null, n.attrs?.blockColor ?? null])).toEqual([['gray', null], [null, 'red']])
+    const rows = wrapper.findAll('[data-type="page-link"]')
+    expect(rows[0]!.attributes('data-bg-color')).toBe('gray')
+    expect(rows[1]!.attributes('data-text-color')).toBe('red')
+    expect(editor.getHTML()).toContain('data-bg-color="gray"')
+  })
+})
+
+describe('page link image icons', () => {
+  it('shows a page icon that is an image URL as an image', async () => {
+    const a = fakeAdapter()
+    a.page('p1').value = { title: 'Logo', icon: 'https://example.com/logo.png' }
+    const { wrapper } = setup(a, linkDoc('p1'))
+    await flushPromises()
+    expect(wrapper.find('[data-type="page-link"] img.me-page-link-image').attributes('src')).toBe('https://example.com/logo.png')
   })
 })

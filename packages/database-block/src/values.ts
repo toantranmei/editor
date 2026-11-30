@@ -187,7 +187,11 @@ export function displayText(prop: Prop, value: unknown, ctx: ValueContext): stri
       return ids.map(id => ctx.personName?.(String(id)) ?? String(id)).join(', ')
     }
     case 'relation':
-      return (Array.isArray(value) ? value : []).map(id => ctx.rowTitle?.(String(id)) ?? String(id)).join(', ')
+      // Rows whose title is unknown (deleted, out of reach) are left out, never shown as their id.
+      return (Array.isArray(value) ? value : []).flatMap((id) => {
+        const title = ctx.rowTitle?.(String(id))
+        return title === undefined ? [] : [title]
+      }).join(', ')
     case 'files':
       return (Array.isArray(value) ? value as FileValue[] : []).map(f => f.url || f.name).join(', ')
     case 'checkbox':

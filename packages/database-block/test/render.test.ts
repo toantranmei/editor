@@ -34,6 +34,22 @@ describe('static render', () => {
   })
 })
 
+describe('static render: image icons', () => {
+  const file = '/api/v1/files/0192f0c0-0000-7000-8000-000000000000'
+  it('the database title and row titles show an image icon as an <img>, an emoji as text', () => {
+    const rows = [
+      { id: 'a', position: 'a0', values: { name: 'One' }, icon: file },
+      { id: 'b', position: 'a1', values: { name: 'Two' }, icon: '🚀' },
+    ]
+    const withImage: StaticDatabase = { ...db, meta: { title: 'Tasks', icon: '📁', icon_image: file }, rows }
+    const html = renderHTML(doc({ databaseId: 'db1', viewId: 'v-table' }), { blocks: [databaseBlockRender], data: { databases: { db1: withImage } }, locale: 'en', wrap: false })
+    expect(html).toContain(`<span class="me-db-icon" aria-hidden="true"><img class="me-db-icon-image is-image" src="${file}"`)
+    expect(html).not.toContain('📁')
+    expect(html).toContain(`<span class="me-db-row-icon" aria-hidden="true"><img class="me-db-row-icon-image is-image" src="${file}"`)
+    expect(html).toContain('<span class="me-db-row-icon" aria-hidden="true">🚀</span>')
+  })
+})
+
 describe('static render: rowHref', () => {
   const render = (rowHref: (db: string, row: string) => string | null, data = db) =>
     renderHTML(doc({ databaseId: 'db1', viewId: 'v-table' }), { blocks: [databaseBlockRenderWith({ rowHref })], data: { databases: { db1: data } }, locale: 'en', wrap: false })

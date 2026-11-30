@@ -15,7 +15,7 @@ const db = useDb()
 const m = computed(() => db.m.value)
 /** compact: just the "+" (add view), for a one-view database whose tab bar is hidden (Notion). */
 const props = defineProps<{ compact?: boolean }>()
-const views = computed(() => [...db.source.views.value].sort(byPosition))
+const views = computed(() => db.views.value)
 const adding = shallowRef<HTMLElement | null>(null)
 const menu = shallowRef<{ view: View, anchor: HTMLElement } | null>(null)
 const renaming = ref<string | null>(null)
@@ -23,7 +23,8 @@ const draft = ref('')
 
 function add(type: ViewType) {
   adding.value = null
-  const view: View = { id: uuidv7(), name: m.value.viewTypes[type], type, position: positionAfter(views.value[views.value.length - 1]?.position), config: viewDefaults(type, db.props.value) }
+  const last = [...db.source.views.value].sort(byPosition).pop()
+  const view: View = db.ownView({ id: uuidv7(), name: m.value.viewTypes[type], type, position: positionAfter(last?.position), config: viewDefaults(type, db.props.value) })
   db.source.upsertView(view)
   emit('select', view.id)
 }

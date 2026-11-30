@@ -30,6 +30,8 @@ export interface DatabaseMessages {
   settings: string
   search: string
   newRow: string
+  /** The "+ New page" of a column, the end of a table / list / gallery (Notion's words; the toolbar says `newRow`). */
+  newPage: string
   deleteRows: string
   selected: string
   /** Filter builder. */
@@ -167,12 +169,14 @@ export interface DatabaseMessages {
   actionsLabel: string
   addAction: string
   deleteAction: string
-  actionTypes: Record<'set_values' | 'add_row' | 'open_url' | 'show_confirm', string>
+  actionTypes: Record<'set_props' | 'add_row' | 'open_url' | 'show_confirm', string>
   noActions: string
   setProperty: string
   openNewRow: string
   urlFrom: string
   typedUrl: string
+  /** Shown under a URL step whose text can't be opened (it is saved empty). */
+  urlInvalid: string
   confirmMessage: string
   confirmDefault: string
   emptyValue: string
@@ -256,6 +260,14 @@ export interface DatabaseMessages {
   formulaGroups: Record<string, string>
   example: string
   formulaHelp: string
+  /** `{start}`, `{end}`: offsets of the part of the expression an error is about. */
+  formulaErrorAt: string
+  /** `{name}`: the formula property the error is in. */
+  formulaErrorIn: string
+  formulaCellError: string
+  formulaSuggestions: string
+  formulaLegacyReplace: string
+  formulaUseRegex: string
   templates: string
   templatesHint: string
   saveAsTemplate: string
@@ -392,6 +404,7 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     settings: 'View settings',
     search: 'Search…',
     newRow: 'New',
+    newPage: 'New page',
     deleteRows: 'Delete',
     selected: '{count} selected',
     addFilter: 'Add filter',
@@ -596,9 +609,15 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     searchFormula: 'Search properties and functions…',
     formulaType: 'Type',
     formulaTypes: { number: 'Number', string: 'Text', boolean: 'Checkbox', date: 'Date' },
-    formulaGroups: { general: 'General', text: 'Text', number: 'Number', date: 'Date', logic: 'Logic' },
+    formulaGroups: { syntax: 'Syntax', general: 'General', text: 'Text', number: 'Number', date: 'Date', list: 'Lists', logic: 'Logic', people: 'People' },
     example: 'Example',
     formulaHelp: 'Click a property or a function to insert it. Hover one to see how it is used. Functions chain: prop("Name").upper().length(); a one-word property can be typed as is: Price * 2.',
+    formulaErrorAt: 'at {start}–{end}',
+    formulaErrorIn: 'in “{name}”',
+    formulaCellError: 'Formula error',
+    formulaSuggestions: 'Suggestions',
+    formulaLegacyReplace: 'Plain-text patterns (older formula): replace and replaceAll read their patterns as plain text, not as regex.',
+    formulaUseRegex: 'Use regex',
     templates: 'Templates',
     templatesHint: "No templates yet. Use a row's menu → Save as template.",
     saveAsTemplate: 'Save as template',
@@ -697,12 +716,13 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     actionsLabel: 'Actions',
     addAction: 'Add action',
     deleteAction: 'Delete action',
-    actionTypes: { set_values: 'Edit property', add_row: 'Add page', open_url: 'Open URL', show_confirm: 'Show confirmation' },
+    actionTypes: { set_props: 'Edit property', add_row: 'Add page', open_url: 'Open URL', show_confirm: 'Show confirmation' },
     noActions: 'No actions yet',
     setProperty: 'Set a property',
     openNewRow: 'Open the new page',
     urlFrom: 'Open',
     typedUrl: 'A link',
+    urlInvalid: 'Only http, https, mailto and tel links can be opened: this step is left empty.',
     confirmMessage: 'Message',
     confirmDefault: 'Are you sure?',
     emptyValue: 'Empty',
@@ -747,6 +767,7 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     settings: 'Cài đặt chế độ xem',
     search: 'Tìm kiếm…',
     newRow: 'Mới',
+    newPage: 'Trang mới',
     deleteRows: 'Xoá',
     selected: 'Đã chọn {count}',
     addFilter: 'Thêm bộ lọc',
@@ -959,9 +980,15 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     searchFormula: 'Tìm thuộc tính và hàm…',
     formulaType: 'Kiểu',
     formulaTypes: { number: 'Số', string: 'Văn bản', boolean: 'Hộp kiểm', date: 'Ngày' },
-    formulaGroups: { general: 'Chung', text: 'Văn bản', number: 'Số', date: 'Ngày', logic: 'Logic' },
+    formulaGroups: { syntax: 'Cú pháp', general: 'Chung', text: 'Văn bản', number: 'Số', date: 'Ngày', list: 'Danh sách', logic: 'Logic', people: 'Người' },
     example: 'Ví dụ',
     formulaHelp: 'Bấm vào thuộc tính hoặc hàm để chèn. Rê chuột để xem cách dùng. Gọi nối được: prop("Tên").upper().length(); thuộc tính một từ gõ thẳng tên: Giá * 2.',
+    formulaErrorAt: 'ở ký tự {start}–{end}',
+    formulaErrorIn: 'trong “{name}”',
+    formulaCellError: 'Lỗi công thức',
+    formulaSuggestions: 'Gợi ý',
+    formulaLegacyReplace: 'Mẫu dạng chữ thường (công thức cũ): replace và replaceAll đọc mẫu như chữ thường, không phải regex.',
+    formulaUseRegex: 'Dùng regex',
     templates: 'Mẫu (template)',
     templatesHint: 'Chưa có mẫu. Dùng menu của một row → Lưu làm mẫu.',
     saveAsTemplate: 'Lưu làm mẫu',
@@ -1060,12 +1087,13 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     actionsLabel: 'Hành động',
     addAction: 'Thêm hành động',
     deleteAction: 'Xóa hành động',
-    actionTypes: { set_values: 'Sửa thuộc tính', add_row: 'Thêm trang', open_url: 'Mở URL', show_confirm: 'Hiện xác nhận' },
+    actionTypes: { set_props: 'Sửa thuộc tính', add_row: 'Thêm trang', open_url: 'Mở URL', show_confirm: 'Hiện xác nhận' },
     noActions: 'Chưa có hành động',
     setProperty: 'Đặt một thuộc tính',
     openNewRow: 'Mở trang mới',
     urlFrom: 'Mở',
     typedUrl: 'Một liên kết',
+    urlInvalid: 'Chỉ mở được liên kết http, https, mailto và tel: bước này để trống.',
     confirmMessage: 'Lời nhắn',
     confirmDefault: 'Bạn có chắc không?',
     emptyValue: 'Để trống',
@@ -1110,6 +1138,7 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     settings: '视图设置',
     search: '搜索…',
     newRow: '新建',
+    newPage: '新页面',
     deleteRows: '删除',
     selected: '已选择 {count} 项',
     addFilter: '添加筛选',
@@ -1322,9 +1351,15 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     searchFormula: '搜索属性和函数…',
     formulaType: '类型',
     formulaTypes: { number: '数字', string: '文本', boolean: '复选框', date: '日期' },
-    formulaGroups: { general: '通用', text: '文本', number: '数字', date: '日期', logic: '逻辑' },
+    formulaGroups: { syntax: '语法', general: '通用', text: '文本', number: '数字', date: '日期', list: '列表', logic: '逻辑', people: '人员' },
     example: '示例',
     formulaHelp: '点击属性或函数即可插入，悬停查看用法。函数可链式调用：prop("名称").upper().length()；单个词的属性可直接输入名称：Price * 2。',
+    formulaErrorAt: '位置 {start}–{end}',
+    formulaErrorIn: '在“{name}”中',
+    formulaCellError: '公式错误',
+    formulaSuggestions: '建议',
+    formulaLegacyReplace: '纯文本模式（旧公式）：replace 和 replaceAll 将模式视为纯文本，而不是正则表达式。',
+    formulaUseRegex: '使用正则',
     templates: '模板',
     templatesHint: '还没有模板。使用行菜单 → 另存为模板。',
     saveAsTemplate: '另存为模板',
@@ -1423,12 +1458,13 @@ export const messages: Record<LocaleName, DatabaseMessages> = {
     actionsLabel: '操作',
     addAction: '添加操作',
     deleteAction: '删除操作',
-    actionTypes: { set_values: '编辑属性', add_row: '添加页面', open_url: '打开链接', show_confirm: '显示确认' },
+    actionTypes: { set_props: '编辑属性', add_row: '添加页面', open_url: '打开链接', show_confirm: '显示确认' },
     noActions: '暂无操作',
     setProperty: '设置属性',
     openNewRow: '打开新页面',
     urlFrom: '打开',
     typedUrl: '一个链接',
+    urlInvalid: '只能打开 http、https、mailto 和 tel 链接：此步骤保持为空。',
     confirmMessage: '提示信息',
     confirmDefault: '确定吗？',
     emptyValue: '空',

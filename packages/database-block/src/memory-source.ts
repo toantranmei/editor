@@ -6,7 +6,7 @@
 import { ref } from 'vue'
 import type {
   ChartResult, DatabaseSource, DateValue, FilterCondition, FilterGroup, FilterNode, FormulaCheck, Group, Person,
-  OpenMode, PivotResult, Prop, Row, RowPreview, RowQuery, View, ViewConfig,
+  OpenMode, PivotResult, Prop, Row, RowPreview, RowQuery, RowTemplate, View, ViewConfig,
 } from './types'
 import { byPosition, fold, isEmptyValue, uuidv7 } from './util'
 import { dateMs, DAY, dayMs, matchNode, startOfDay } from './match'
@@ -42,6 +42,11 @@ export interface MemorySourceInit {
   canEditContent?: boolean
   canEditStructure?: boolean
   openRow?: (rowId: string, mode?: OpenMode) => void
+  /**
+   * Row templates as records (`source.rowTemplates`, like a server-backed source); without it templates stay in the
+   * title property's `config.templates`. Template pages are copied with `copyRowBody` (previews only here).
+   */
+  rowTemplates?: RowTemplate[]
 }
 
 export interface MemorySource extends DatabaseSource {
@@ -126,6 +131,11 @@ const FUNCS: Record<string, (...a: unknown[]) => unknown> = {
   today: () => new Date().toISOString().slice(0, 10),
 }
 
+/**
+ * The demo engine of this in-memory source (playground, tests): a small subset of the formula language. The catalog
+ * the editor offers (formula-catalog.ts) is the full language of a host engine (Notee: notes-core); this one is not
+ * extended to match it.
+ */
 function compileFormula(src: string, props: Prop[], selfId?: string): Expr {
   const toks = tokenize(src)
   let i = 0
@@ -452,7 +462,20 @@ export function createMemorySource(init: MemorySourceInit): MemorySource {
   }
 
   /** A row as read by the block (without the memory-only fields). */
-  const out = ({ preview: _, ...r }: MemoryRow): Row => ({ ...r, computed: computedOf(r) })
+  const out = ({ preview: _, ...r }: MemoryRow): Row => {
+    const row: Row = { ...r, computed: computedOf(r) }
+    // The titles its relation cells name (the rows of this database and of `related`), like a real source.
+    const titles: Record<string, string> = {}
+    for (const p of props.value) {
+      if (p.type !== 'relation' || !Array.isArray(r.values[p.id])) continue
+      for (const id of r.values[p.id] as unknown[]) {
+        const t = titleById(String(id))
+        if (t !== undefined) titles[String(id)] = t
+      }
+    }
+    if (Object.keys(titles).length) row.titles = titles
+    return row
+  }
   const page = (list: MemoryRow[], w: { offset: number, limit: number }) => ({
     rows: list.slice(w.offset, w.offset + w.limit).map(out),
     total: list.length,
@@ -473,8 +496,27 @@ export function createMemorySource(init: MemorySourceInit): MemorySource {
   const apply = (fn: () => void) => (init.writeDelay ? void setTimeout(fn, init.writeDelay) : fn())
   const record = (method: string, args: unknown[]) => log.push({ method, args })
 
+  const rowTemplates = init.rowTemplates ? ref<RowTemplate[]>(init.rowTemplates) : undefined
+  /** Template pages (previews), by template id: what `copyRowBody` copies from and into. */
+  const templatePreviews = new Map<string, RowPreview>()
+  const templateApi: Partial<DatabaseSource> = rowTemplates
+    ? {
+        rowTemplates,
+        upsertRowTemplate(template) {
+          record('upsertRowTemplate', [template])
+          const list = rowTemplates.value
+          rowTemplates.value = list.some(t => t.id === template.id) ? list.map(t => (t.id === template.id ? template : t)) : [...list, template]
+        },
+        deleteRowTemplate(id) {
+          record('deleteRowTemplate', [id])
+          rowTemplates.value = rowTemplates.value.filter(t => t.id !== id)
+        },
+      }
+    : {}
+
   const source: MemorySource = {
     meta, props, views, version, canEditContent, canEditStructure, log,
+    ...templateApi,
     all: () => rows,
 
     async rows(viewId, w, q) {
@@ -486,7 +528,14 @@ export function createMemorySource(init: MemorySourceInit): MemorySource {
       const view = viewOf(viewId)
       const prop = props.value.find(p => p.id === view?.config.group_by?.prop)
       const groups: Group[] = []
-      if (prop) for (const [key, list] of groupsOf(viewId, q)) groups.push({ key, label: groupLabel(prop, key, people, titleById), count: list.length })
+      if (prop) {
+        // Every value of the database is a group, the ones the view's filters empty too (`total`: rows of the
+        // whole database).
+        const all = groupsOf(viewId, { filter: null })
+        const shown = groupsOf(viewId, q)
+        for (const key of all.keys()) if (!shown.has(key)) shown.set(key, [])
+        for (const [key, list] of shown) groups.push({ key, label: groupLabel(prop, key, people, titleById), count: list.length, total: all.get(key)?.length ?? 0 })
+      }
       return wait(groups)
     },
     async rowsInGroup(viewId, key, w, q) {
@@ -652,6 +701,7 @@ export function createMemorySource(init: MemorySourceInit): MemorySource {
           last_edited_time: now,
           last_edited_by: userId,
           unique_id: ++uniqueId,
+          ...(initRow?.icon ? { icon: initRow.icon } : {}),
         }
         // `after: undefined` appends; `after: null` puts it first.
         rows = [...rows.slice(0, initRow?.after === undefined ? rows.length : insertAt), row, ...rows.slice(initRow?.after === undefined ? rows.length : insertAt)]
@@ -740,9 +790,10 @@ export function createMemorySource(init: MemorySourceInit): MemorySource {
     currentUserId: () => userId,
     async copyRowBody(from, to) {
       record('copyRowBody', [from, to])
-      const p = byId.get(from)?.preview
+      const p = byId.get(from)?.preview ?? templatePreviews.get(from)
       const r = byId.get(to)
       if (p && r) r.preview = { ...p }
+      else if (p && rowTemplates?.value.some(t => t.id === to)) templatePreviews.set(to, { ...p })
       await wait(undefined)
     },
     async people(q) {

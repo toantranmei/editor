@@ -45,7 +45,7 @@ export interface PropConfig {
   fn?: RollupFn
   /** formula */
   expression?: string
-  /** title: row templates of the database. */
+  /** title: row templates of the database (sources without `rowTemplates`). */
   templates?: RowTemplate[]
   /** title: the database's automations (trigger → actions), run by the client that made the triggering write. */
   automations?: Automation[]
@@ -114,18 +114,21 @@ export type FilterGroup = { and: FilterNode[] } | { or: FilterNode[] }
 export type FilterNode = FilterCondition | FilterGroup
 
 /**
- * A row template (New ▾): property values a new row starts with. Kept in the title property's
- * `config.templates` (database-wide, synced with the schema); `default` is used by "New".
- */
-/**
- * A row template. `body_from`: the row whose page content new rows get (`source.copyRowBody`). `repeat`: the host makes
+ * A row template (New ▾): property values a new row starts with; `default` is used by "New". `repeat`: the host makes
  * a row from it every day / week / month from `start` (RFC 3339), as `by` (Notion's "Duplicate every…").
+ *
+ * Where it lives: with a source that has `rowTemplates`, each template is its own record (`upsertRowTemplate` /
+ * `deleteRowTemplate`, ordered by `position`) and its page content is the page with the template's id
+ * (`source.copyRowBody(template.id, row)`). Otherwise the list is kept in the title property's `config.templates` and
+ * `body_from` names the row whose page content new rows get.
  */
 export interface RowTemplate {
   id: string
   name: string
   values: Record<string, unknown>
   default?: boolean
+  /** Sources with `rowTemplates`: place in the list (fractional key, as rows). */
+  position?: string
   body_from?: string
   repeat?: { every: TemplateRepeat, start: string, by?: string }
 }
@@ -141,13 +144,15 @@ export type TemplateRepeat = 'day' | 'week' | 'month'
 export interface ActionValue { prop: string, value?: unknown, dynamic?: 'today' | 'now' | 'me' }
 
 /**
- * One step of a button or an automation (Notion's actions). `set_values`: edit properties of the row;
- * `add_row`: create a row in this database (`open`: open it, buttons only); `open_url`: open `url` or the row's
+ * One step of a button or an automation (Notion's actions), in the schema the `button` block and the server share
+ * (`ButtonAction`). `set_props`: edit properties of the row; `add_row`: create a row in this database
+ * (`database_id`; `open`: open it, buttons only); `open_url`: open `url` (http, https, mailto, tel) or the row's
  * URL property `prop` (buttons only); `show_confirm`: ask before running the next steps (buttons only).
+ * Steps saved as `set_values`, or an `add_row` without `database_id`, are read as these ([`normalizeActions`]).
  */
 export type DbAction =
-  | { id: string, type: 'set_values', values: ActionValue[] }
-  | { id: string, type: 'add_row', values: ActionValue[], open?: boolean }
+  | { id: string, type: 'set_props', values: ActionValue[] }
+  | { id: string, type: 'add_row', database_id: string, values: ActionValue[], open?: boolean }
   | { id: string, type: 'open_url', url?: string, prop?: string }
   | { id: string, type: 'show_confirm', message?: string }
 export type DbActionType = DbAction['type']
@@ -257,7 +262,7 @@ export interface ViewConfig {
   form_shared?: boolean
   /** Table: draw the lines between columns (default true). */
   vertical_lines?: boolean
-  /** Inline table: lines shown before "Load more" (default 50, 0 = no limit). Feed: posts per page (default 10). */
+  /** Inline table / list: lines, inline gallery: cards shown before "Load more" (default 50; 0 = no limit, a scroll box). Feed: posts per page (default 10). */
   load_limit?: number
   /** Feed: show each row's page content preview (`source.rowPreview`, default true). */
   feed_preview?: boolean
@@ -289,6 +294,11 @@ export interface ViewConfig {
   tab_display?: 'name' | 'icon'
   /** Show the database title above this view (default true; Notion's "Show data source title"). */
   show_title?: boolean
+  /**
+   * A view of a linked database block (Notion's linked database): shown only by the blocks that list it (the
+   * `databaseView` node's `views`), not among the database's own views.
+   */
+  linked?: boolean
   /** calendar: "Show calendar as" one week instead of the month grid. */
   calendar_as?: 'week'
   /** timeline */
@@ -331,18 +341,49 @@ export interface View {
 
 // ── 1.7 Source ────────────────────────────────────────────────────────────────
 
+/** A formula's styled text: `b` bold, `i` italic, `u` underline, `s` strikethrough, `c` code, palette colors. */
+export interface StyledText {
+  text: string | null
+  b?: boolean
+  i?: boolean
+  u?: boolean
+  s?: boolean
+  c?: boolean
+  /** Palette name of the text color / background (`red`, `blue` …). */
+  color?: string
+  background?: string
+  /** Opened only when it is an `http(s):` or `mailto:` URL. */
+  link?: string | null
+}
+
 export interface Row {
   id: string
   position: string
   values: Record<string, unknown>
   /** formula / rollup / created_* / unique_id results. */
   computed?: Record<string, unknown>
-  /** The row page's icon (an emoji, or an image URL), shown before the title when the view's `show_page_icon` is on. */
+  /**
+   * Formulas whose value is styled text (Notion's `style()`, `link()`), by prop id: the text and its styles, drawn in
+   * the cell (`computed` keeps the plain text, which sorts, filters and copies use).
+   */
+  styled?: Record<string, StyledText>
+  /**
+   * The row page's icon (an emoji, or an image URL), shown before the title when the view's `show_page_icon` is on.
+   * Row data: the views read no other icon (a source keeps it with the row and returns it with the rows).
+   */
   icon?: string | null
+  /**
+   * Titles of the rows its relation cells name (any database), by row id, as the source knows them. A relation cell
+   * shows these titles; a row the source does not know (deleted, or in a database this viewer cannot read) is left out,
+   * as Notion shows a page you have no access to: never its id.
+   */
+  titles?: Record<string, string>
 }
 
 /** What `source.rowPreview` tells about a row page (card previews). Every field is optional. */
 export interface RowPreview {
+  /** @deprecated Not read since 0.7: a row's icon is `Row.icon`, returned with the rows. */
+  icon?: string | null
   /** URL of the page's cover image (Card preview → Page cover). */
   cover?: string | null
   /** First image of the page content (Card preview → Page content; wins over `text`). */
@@ -353,7 +394,12 @@ export interface RowPreview {
 
 export interface RowWindow { offset: number, limit: number }
 export interface RowPage { rows: Row[], total: number }
-export interface Group { key: string | null, label: string, count: number }
+/**
+ * A group of a grouped view: `count` rows of the view (filtered); `total` rows of the whole database (the view's
+ * filters and search left out), when the source knows it. A group with `count` 0 is a column the filter emptied;
+ * "Hide empty groups" hides the ones with no row in the database (`total` 0; `count` 0 without a `total`).
+ */
+export interface Group { key: string | null, label: string, count: number, total?: number }
 export interface ChartResult { x: Array<string | number>, series: Array<{ name: string, data: number[] }> }
 export interface PivotResult {
   rows: string[][]
@@ -378,12 +424,24 @@ export interface RowQuery {
   sorts?: Sort[]
 }
 
-/** Result of the optional `validateFormula`. */
-export type FormulaCheck = { ok: true, type?: 'number' | 'string' | 'boolean' | 'date' } | { ok: false, error: string, position?: number, code?: string }
+/** Result of the optional `validateFormula`: an error has its message and the part of the expression it is about
+ * (`position` … `end`, UTF-16 offsets; the editor highlights it). `propId`: the error is in another formula this
+ * one reads (its offsets are in that formula; the editor names it instead of marking this expression). */
+export type FormulaCheck = { ok: true, type?: 'number' | 'string' | 'boolean' | 'date' } | { ok: false, error: string, position?: number, end?: number, code?: string, propId?: string }
+
+/**
+ * Why a formula property computes nothing (its expression does not compile: unknown function or property, type
+ * error…): shown in its cells instead of a value. `start` … `end` is the part of the expression it is about; `propId`
+ * names another formula when the error is in one it reads.
+ */
+export interface FormulaCellError { message: string, start?: number, end?: number, code?: string, propId?: string }
 
 export interface DatabaseSource {
-  /** `locked`: Lock database — properties, views and layout can't change (data still can). */
-  meta: Ref<{ title: string, icon?: string | null, locked?: boolean } | undefined>
+  /**
+   * `locked`: Lock database — properties, views and layout can't change (data still can). `icon_image`: an image icon
+   * (a URL, e.g. Notion's uploaded icons), shown instead of the emoji `icon`.
+   */
+  meta: Ref<{ title: string, icon?: string | null, icon_image?: string | null, locked?: boolean } | undefined>
   props: Ref<Prop[]>
   views: Ref<View[]>
   version: Ref<number>
@@ -400,13 +458,15 @@ export interface DatabaseSource {
   sql?: (query: string) => Promise<{ columns: string[], rows: unknown[][] } | { error: string }>
 
   setCell: (rowId: string, propId: string, value: unknown) => void
-  createRow: (init?: { values?: Record<string, unknown>, after?: string | null }) => string
+  /** `icon`: the new row page's icon (row data; a duplicate keeps the row's). Older sources ignore it. */
+  createRow: (init?: { values?: Record<string, unknown>, after?: string | null, icon?: string | null }) => string
   deleteRows: (ids: string[]) => void
   moveRow: (rowId: string, after: string | null, before: string | null) => void
   upsertProp: (prop: Prop) => void
   deleteProp: (id: string) => void
   upsertView: (view: View) => void
   deleteView: (id: string) => void
+  /** Picking an emoji (`icon`) replaces an image icon too: the source clears its `icon_image`. */
   setMeta: (meta: { title?: string, icon?: string | null, locked?: boolean }) => void
   /**
    * Opens a row. `mode` is the view's "Open pages in" setting (`config.open_in`, default `side_peek`), passed since
@@ -428,10 +488,27 @@ export interface DatabaseSource {
   propsOf?: (databaseId: string) => Promise<Prop[]>
   /** Share form: turns the public link of a form view on or off; resolves to its URL (absent: no sharing). */
   formLink?: (viewId: string, enabled: boolean) => Promise<{ url: string, enabled: boolean }>
-  /** Template page content: copy row `from`'s page into the new (empty) row `to`. */
+  /**
+   * Template page content: copy the page of `from` into the new (empty) `to`. With `rowTemplates`, either may be a
+   * template id (a row made from a template; "Save as template" copies a row's page into the new template).
+   */
   copyRowBody?: (from: string, to: string) => Promise<void>
-  /** Checks a formula while it is typed in the property editor. */
-  validateFormula?: (expression: string) => Promise<FormulaCheck> | FormulaCheck
+  /**
+   * The database's row templates as separate records (last-write-wins each, synced like rows): when present the block
+   * reads and writes templates here instead of the title property's `config.templates`.
+   */
+  rowTemplates?: Ref<RowTemplate[]>
+  /** Creates or replaces one row template (with `rowTemplates`). */
+  upsertRowTemplate?: (template: RowTemplate) => void
+  /** Deletes one row template (with `rowTemplates`); rows made from it keep what they got. */
+  deleteRowTemplate?: (id: string) => void
+  /**
+   * Checks a formula while it is typed in the property editor. `prop`: the property being edited (its id when it
+   * exists, and its config as edited so far, e.g. a host flag that changes how the formula computes).
+   */
+  validateFormula?: (expression: string, prop?: { id?: string, config?: Prop['config'] }) => Promise<FormulaCheck> | FormulaCheck
+  /** Formula properties that do not compile, by prop id: their cells show the error (and where it is) instead of a value. */
+  formulaErrors?: Ref<Record<string, FormulaCellError>>
   /**
    * Rows of the view whose `propId` date range overlaps `[start, end]` (ISO dates, inclusive), for calendar and
    * timeline. Without it those views read the first `rangeLimit` rows of the view and filter them here.

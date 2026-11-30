@@ -1,13 +1,14 @@
 import { computed, type ComputedRef, inject, type InjectionKey, reactive, type Ref, ref, shallowReactive, watch } from 'vue'
 import type { DatabaseMessages } from './messages'
-import type { Automation, DatabaseBlockOptions, DatabaseSource, FilterGroup, OpenMode, Prop, Row, RowQuery, RowTemplate, Sort, View, ViewConfig, ViewDraft } from './types'
-import { type ActionEnv, runActions, runActionsNow, triggered, type TriggerEvent } from './actions'
+import type { Automation, DatabaseBlockOptions, DatabaseSource, FilterGroup, OpenMode, Prop, Row, RowPreview, RowQuery, RowTemplate, Sort, View, ViewConfig, ViewDraft } from './types'
+import { type ActionEnv, runActions, runActionsNow, stepsForSave, triggered, type TriggerEvent } from './actions'
 import { colorsOf, type RowColors } from './colors'
+import { rowPreviewReader } from './row-icons'
 import { localDraftStore } from './drafts'
 import { withHistory } from './history'
 import { normalizeFilter } from './filters'
 import type { ValueContext } from './values'
-import { byPosition, plainArgs, visibleProps } from './util'
+import { blockViews, byPosition, plainArgs, positionAfter, READ_ONLY_TYPES, uuidv7, visibleProps } from './util'
 
 /** Everything the views of one database share (provided by `DatabaseView`). */
 export interface DbContext {
@@ -15,6 +16,13 @@ export interface DbContext {
   databaseId: string
   options: Partial<DatabaseBlockOptions>
   view: ComputedRef<View | undefined>
+  /** The views this block shows as tabs, by position ([`blockViews`]: its own list, else the database's own). */
+  views: ComputedRef<View[]>
+  /**
+   * A view was made from this block's tabs (add, duplicate): a linked block (one listing its views) lists it too and
+   * the view is marked `linked`. Returns the view to save.
+   */
+  ownView: (view: View) => View
   /** All properties, by position. */
   props: ComputedRef<Prop[]>
   /** Visible properties of the current view, in column order (title first). */
@@ -37,8 +45,9 @@ export interface DbContext {
   /** Adds people / rows (from `people()` / `searchRows()` results) to the name caches. */
   remember: (people: Array<{ id: string, name: string, avatar?: string }>, rows?: Array<{ id: string, title: string }>) => void
   /** Cross-component UI requests (e.g. a header menu asking the toolbar to open the filter builder). */
-  /** Bumped to open a toolbar panel from elsewhere (a header menu's Filter / Sort, the title menu's Edit layout). */
-  ui: { openFilter: number, openSort: number, openSettings: number }
+  /** Bumped to open a toolbar panel from elsewhere (a header menu's Filter / Sort, the title menu's Edit layout).
+   * `filterBar`: the chip bar of the view's filters and sorts is shown (Notion hides it until asked). */
+  ui: { openFilter: number, openSort: number, openSettings: number, filterBar: boolean }
   /** "Open pages in" of the current view (default `side_peek`). */
   openMode: ComputedRef<OpenMode>
   /**
@@ -51,10 +60,16 @@ export interface DbContext {
    * `source.createRow` plus the properties' defaults (`config.default_option_id`) and the default template's
    * values (`template`: a template id, or `false` for none — pasted rows) for values not given.
    */
-  createRow: (init?: { values?: Record<string, unknown>, after?: string | null }, opts?: { template?: string | false }) => string
-  /** Row templates (title property's `config.templates`). */
+  createRow: (init?: { values?: Record<string, unknown>, after?: string | null, icon?: string | null }, opts?: { template?: string | false }) => string
+  /** Row templates: `source.rowTemplates` (by position) when the source has them, else the title's `config.templates`. */
   templates: ComputedRef<RowTemplate[]>
+  /** Saves the whole list: with `rowTemplates`, one upsert per new or changed template and a delete per removed one. */
   saveTemplates: (list: RowTemplate[]) => void
+  /**
+   * "Save as template": a new template with `values` named `name`, whose page content is `rowId`'s. Returns its id
+   * (undefined when the caller may not change templates).
+   */
+  saveRowAsTemplate: (rowId: string, name: string, values: Record<string, unknown>) => string | undefined
   /** Database automations (title property's `config.automations`), run after this client's own writes. */
   automations: ComputedRef<Automation[]>
   saveAutomations: (list: Automation[]) => void
@@ -72,6 +87,13 @@ export interface DbContext {
   resetDraft: () => void
   /** Conditional colors of a row in the current view (`config.colors`). */
   colors: (row: Row) => RowColors
+  /**
+   * The icon before a row's title in the current view (`show_page_icon`): the row's `icon`, else its page's from
+   * `source.rowPreview` (batched for the rows rendered); null for none.
+   */
+  rowIcon: (row: Row | undefined) => string | null
+  /** A row page's preview from `source.rowPreview` (batched, shared by the views); undefined until it arrives. */
+  rowPreview: (rowId: string) => RowPreview | undefined
   /** Undo / redo of the data writes made through this block. */
   undo: () => void
   redo: () => void
@@ -103,6 +125,10 @@ export function createContext(input: {
   databaseId: string
   options: Partial<DatabaseBlockOptions>
   viewId: () => string | null | undefined
+  /** The views a linked block lists (`databaseView` `views`), else null. */
+  views?: () => readonly string[] | null | undefined
+  /** A linked block's list of views changed (a view was added to it). */
+  onViews?: (ids: string[]) => void
   m: () => DatabaseMessages
   locale: () => string
   editable: () => boolean
@@ -113,18 +139,27 @@ export function createContext(input: {
 }): DbContext {
   // Every write through the block can be undone (⌘Z) / redone (⌘⇧Z).
   // Every call reaches the host with plain data: a host may post it to a worker, where a Vue proxy can't be cloned.
-  const history = withHistory(plainArgs(input.source))
+  const history = withHistory(stepsForSave(plainArgs(input.source), input.databaseId))
   // Automations run right after the write that triggers them, in the same undo step. Their own writes go to the
   // history source directly, so they never trigger automations again; undo / redo replay bypasses both layers.
   const recorded = history.source
   const titleOf = () => recorded.props.value.find(p => p.type === 'title')
   const automationList = computed<Automation[]>(() => titleOf()?.config?.automations ?? [])
-  /** Values a new row starts with: given ones, then the template's, then property defaults. */
+  /** Templates as records (`source.rowTemplates`) rather than in the title property's config. */
+  const ownTemplates = !!input.source.rowTemplates
+  const templateList = computed<RowTemplate[]>(() => ownTemplates
+    ? [...input.source.rowTemplates!.value].sort((a, b) => byPosition({ position: a.position ?? '' }, { position: b.position ?? '' }))
+    : titleOf()?.config?.templates ?? [])
+  /** The template a new row uses: `template` by id, the default one when undefined, none when false. */
+  const templateFor = (template: string | false | undefined) =>
+    template === false ? undefined : templateList.value.find(t => (template ? t.id === template : t.default))
+  /** Values a new row starts with: given ones, then the template's (cells of live, writable properties), then property defaults. */
   function initValues(values: Record<string, unknown> | undefined, template: string | false | undefined) {
     const all = recorded.props.value
-    const list = all.find(p => p.type === 'title')?.config?.templates ?? []
-    const tpl = template === false ? undefined : list.find(t => (template ? t.id === template : t.default))
-    const out = { ...tpl?.values, ...values }
+    const tpl = templateFor(template)
+    const writable = new Set(all.filter(p => !READ_ONLY_TYPES.has(p.type)).map(p => p.id))
+    const kept = Object.fromEntries(Object.entries(tpl?.values ?? {}).filter(([k]) => writable.has(k)))
+    const out = { ...kept, ...values }
     for (const p of all) {
       const d = p.config?.default_option_id
       if (d && (p.type === 'status' || p.type === 'select') && out[p.id] === undefined && p.config?.options?.some(o => o.id === d)) out[p.id] = d
@@ -134,7 +169,9 @@ export function createContext(input: {
   const actionEnv = (write: DatabaseSource): ActionEnv => ({
     props: recorded.props.value,
     setCell: (rowId, propId, value) => write.setCell(rowId, propId, value),
-    createRow: values => write.createRow({ values: initValues(values, undefined) }),
+    // A step's row uses no template (Notion's "Add page" step): the step's values and the properties' defaults only,
+    // never half a template (its cells without its page).
+    createRow: values => write.createRow({ values: initValues(values, false) }),
     currentUserId: recorded.currentUserId?.() ?? null,
   })
   function fire(event: TriggerEvent) {
@@ -170,14 +207,16 @@ export function createContext(input: {
   const learn = <T extends Row[]>(rows: T): T => {
     const t = input.source.props.value.find(p => p.type === 'title')?.id
     let changed = false
-    if (t) {
-      for (const r of rows) {
-        const title = r.values[t]
-        if (typeof title === 'string' && title && names.rows.get(r.id) !== title) {
-          names.rows.set(r.id, title)
-          changed = true
-        }
-      }
+    const know = (id: string, title: string) => {
+      if (names.rows.get(id) === title) return
+      names.rows.set(id, title)
+      changed = true
+    }
+    for (const r of rows) {
+      const title = t ? r.values[t] : undefined
+      if (typeof title === 'string' && title) know(r.id, title)
+      // The rows its relation cells name, wherever they are (`Row.titles`).
+      for (const [id, name] of Object.entries(r.titles ?? {})) know(id, name)
     }
     if (changed) namesVersion.n++
     return rows
@@ -195,7 +234,7 @@ export function createContext(input: {
     }),
     rowsInRange: inner.rowsInRange ? (...args) => inner.rowsInRange!(...args).then(learn) : undefined,
   }
-  const views = computed(() => [...source.views.value].sort(byPosition))
+  const views = computed(() => blockViews(source.views.value, input.views?.()))
   const saved = computed(() => views.value.find(v => v.id === input.viewId()) ?? views.value[0])
   const report = (error: unknown) => (input.options.onError ? input.options.onError(error) : console.error('[database-block]', error))
   // Unsaved filter / sorts per view id (this viewer), kept across sessions by the draft store.
@@ -268,11 +307,19 @@ export function createContext(input: {
 
   const openMode = computed<OpenMode>(() => view.value?.config.open_in ?? 'side_peek')
 
+  const previews = rowPreviewReader(input.source, report)
   const ctx: DbContext = {
     source,
     databaseId: input.databaseId,
     options: input.options,
     view,
+    views,
+    ownView(v) {
+      const listed = input.views?.()
+      if (!listed?.length) return v
+      input.onViews?.([...listed, v.id])
+      return { ...v, config: { ...v.config, linked: true } }
+    },
     props,
     visible: computed(() => visibleProps(view.value, props.value)),
     m: computed(() => input.m()),
@@ -307,7 +354,7 @@ export function createContext(input: {
     }),
     names,
     remember,
-    ui: reactive({ openFilter: 0, openSort: 0, openSettings: 0 }),
+    ui: reactive({ openFilter: 0, openSort: 0, openSettings: 0, filterBar: false }),
     openMode,
     openRow(rowId, event, mode) {
       const wanted: OpenMode = mode ?? (event && (event.metaKey || event.ctrlKey) ? 'full_page' : openMode.value)
@@ -377,13 +424,33 @@ export function createContext(input: {
       const values = initValues(init.values, opts.template)
       const id = source.createRow(Object.keys(values).length || init.values ? { ...init, values } : init)
       // The template's page content follows (host side: the new row's page is still empty).
-      const list = props.value.find(p => p.type === 'title')?.config?.templates ?? []
-      const tpl = opts.template === false ? undefined : list.find(t => (opts.template ? t.id === opts.template : t.default))
-      if (tpl?.body_from && tpl.body_from !== id && source.copyRowBody) source.copyRowBody(tpl.body_from, id).catch(report)
+      const tpl = templateFor(opts.template)
+      const from = ownTemplates ? tpl?.id : tpl?.body_from
+      if (from && from !== id && source.copyRowBody) source.copyRowBody(from, id).catch(report)
       return id
     },
-    templates: computed(() => props.value.find(p => p.type === 'title')?.config?.templates ?? []),
+    templates: templateList,
     saveTemplates(list) {
+      if (ownTemplates) {
+        // Templates are structure (the server asks "edit"); unlike properties they still change while locked.
+        if (!(input.editable() && source.canEditStructure.value) || !source.upsertRowTemplate) return
+        const before = new Map(templateList.value.map(t => [t.id, t]))
+        let last = templateList.value.reduce<string | undefined>((m, t) => (t.position && (!m || t.position > m) ? t.position : m), undefined)
+        // Cells of properties deleted (or computed) since are dropped: the server keeps live, writable ones only.
+        const writable = new Set(recorded.props.value.filter(p => !READ_ONLY_TYPES.has(p.type)).map(p => p.id))
+        for (const t of list) {
+          const old = before.get(t.id)
+          let next = Object.keys(t.values).every(k => writable.has(k)) ? t : { ...t, values: Object.fromEntries(Object.entries(t.values).filter(([k]) => writable.has(k))) }
+          if (!next.position) {
+            last = positionAfter(last)
+            next = { ...next, position: old?.position ?? last }
+          }
+          if (!old || JSON.stringify(old) !== JSON.stringify(next)) source.upsertRowTemplate(next)
+          before.delete(t.id)
+        }
+        for (const id of before.keys()) source.deleteRowTemplate?.(id)
+        return
+      }
       const title = props.value.find(p => p.type === 'title')
       // A prop upsert: refused while locked (as the server does).
       if (!title || !(input.editable() && source.canEditStructure.value) || source.meta.value?.locked) return
@@ -391,6 +458,19 @@ export function createContext(input: {
       if (list.length) config.templates = list
       else delete config.templates
       source.upsertProp({ ...title, config })
+    },
+    saveRowAsTemplate(rowId, name, values) {
+      const id = uuidv7()
+      if (ownTemplates) {
+        if (!(input.editable() && source.canEditStructure.value) || !source.upsertRowTemplate) return undefined
+        ctx.saveTemplates([...templateList.value, { id, name, values }])
+        // The row's page becomes the template's page (the template's own page is still empty).
+        if (source.copyRowBody) source.copyRowBody(rowId, id).catch(report)
+        return id
+      }
+      if (!(input.editable() && source.canEditStructure.value) || source.meta.value?.locked) return undefined
+      ctx.saveTemplates([...templateList.value, { id, name, values, body_from: rowId }])
+      return id
     },
     automations: automationList,
     saveAutomations(list) {
@@ -415,6 +495,8 @@ export function createContext(input: {
       })).catch(report)
     },
     colors: row => colorsOf(view.value?.config.colors, props.value, row),
+    rowIcon: row => previews.icon(view.value, row),
+    rowPreview: id => previews.preview(id),
     undo: history.undo,
     redo: history.redo,
     canUndo: history.canUndo,

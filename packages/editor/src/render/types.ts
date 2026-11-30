@@ -11,7 +11,7 @@ export interface JSONMark {
 export interface ResolvedLink {
   href: string
   title?: string | null
-  /** Emoji (or short text) shown before the title. */
+  /** Emoji (or short text), or an image URL, shown before the title (page links and page mentions). */
   icon?: string | null
 }
 

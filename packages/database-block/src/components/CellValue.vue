@@ -6,7 +6,7 @@ import { useDb } from '../context'
 import { resultType } from '../filters'
 import type { FileValue, Prop, Row } from '../types'
 import { displayText, optionById } from '../values'
-import { isEmptyValue } from '../util'
+import { isEmptyValue, safeLink } from '../util'
 import ButtonCell from './ButtonCell.vue'
 
 /** `row`: the row shown (buttons run their actions on it). */
@@ -30,8 +30,13 @@ const people = computed(() => {
     avatar: db.names.avatars.get(String(id)),
   }))
 })
+// A row whose title is not known (deleted, or out of this viewer's reach) is left out, never shown as its id; one
+// with an empty title reads "Untitled".
 const relations = computed(() => (props.prop.type === 'relation' && Array.isArray(props.value)
-  ? props.value.map(id => ({ id: String(id), title: db.valueCtx.value.rowTitle?.(String(id)) ?? String(id) }))
+  ? props.value.flatMap((id) => {
+      const title = db.valueCtx.value.rowTitle?.(String(id))
+      return title === undefined ? [] : [{ id: String(id), title: title || db.m.value.untitled }]
+    })
   : []))
 const files = computed(() => (props.prop.type === 'files' && Array.isArray(props.value) ? props.value as FileValue[] : []))
 const href = computed(() => {
@@ -61,6 +66,32 @@ const linkText = computed(() => {
     return text.value
   }
 })
+/** A formula's styled text (`style()`, `link()`): its styles, and its link when it is http(s) or mailto. */
+const styled = computed(() => {
+  if (props.prop.type !== 'formula') return null
+  const s = props.row?.styled?.[props.prop.id]
+  if (!s || typeof s !== 'object') return null
+  return {
+    text: typeof s.text === 'string' ? s.text : text.value,
+    classes: { 'is-bold': s.b === true, 'is-italic': s.i === true, 'is-underline': s.u === true, 'is-strike': s.s === true, 'is-code': s.c === true },
+    color: typeof s.color === 'string' && s.color !== 'default' ? s.color : undefined,
+    background: typeof s.background === 'string' && s.background !== 'default' ? s.background : undefined,
+    href: safeLink(s.link),
+  }
+})
+/** The formula does not compile (the host says why, `source.formulaErrors`): the error and where it is, no value. */
+const formulaError = computed(() => {
+  if (props.prop.type !== 'formula') return null
+  const error = db.source.formulaErrors?.value?.[props.prop.id]
+  if (!error) return null
+  const m = db.m.value
+  const inOther = error.propId && error.propId !== props.prop.id ? db.props.value.find(p => p.id === error.propId)?.name ?? error.propId : null
+  const at = error.start !== undefined && !inOther
+    ? m.formulaErrorAt.replace('{start}', String(error.start)).replace('{end}', String(error.end ?? error.start))
+    : null
+  const where = inOther ? m.formulaErrorIn.replace('{name}', inOther) : at
+  return { message: error.message, where, title: `${m.formulaCellError}: ${error.message}${where ? ` (${where})` : ''}` }
+})
 const isCheckbox = computed(() => props.prop.type === 'checkbox' || (props.prop.type === 'formula' && typeof props.value === 'boolean'))
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase()
 </script>
@@ -68,6 +99,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(-2).m
 <template>
   <span class="me-db-value" :class="{ 'is-number': isNumber, 'is-compact': compact }">
     <ButtonCell v-if="prop.type === 'button'" :prop="prop" :row="row ?? null" />
+    <span v-else-if="formulaError" class="me-db-formula-error" role="img" :aria-label="formulaError.title" :title="formulaError.title" data-formula-error>⚠ {{ formulaError.message }}<span v-if="formulaError.where" class="me-db-formula-error-at"> ({{ formulaError.where }})</span></span>
     <span v-else-if="isCheckbox" class="me-db-checkbox" :class="{ 'is-checked': !!value }" role="img" :aria-label="value ? db.m.value.checked : db.m.value.unchecked">
       <Check v-if="value" />
     </span>
@@ -97,6 +129,8 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(-2).m
       <span v-else class="me-db-bar"><span class="me-db-bar-fill" :style="{ inlineSize: `${meter.ratio * 100}%` }" /></span>
       <span v-if="meter.number" class="me-db-meter-number">{{ text }}</span>
     </span>
+    <a v-else-if="styled?.href" class="me-db-link me-db-styled" :class="styled.classes" :data-text-color="styled.color" :data-bg-color="styled.background" :href="styled.href" target="_blank" rel="noopener noreferrer" @click.stop>{{ styled.text }}</a>
+    <span v-else-if="styled" class="me-db-text me-db-styled" :class="styled.classes" :data-text-color="styled.color" :data-bg-color="styled.background">{{ styled.text }}</span>
     <a v-else-if="href" class="me-db-link" :href="href" target="_blank" rel="noopener" @click.stop>{{ linkText }}</a>
     <span v-else class="me-db-text">{{ text }}<AlarmClock v-if="prop.type === 'date' && (value as { remind?: string } | null)?.remind" class="me-db-remind-icon" :aria-label="db.m.value.remind" data-has-remind /></span>
   </span>

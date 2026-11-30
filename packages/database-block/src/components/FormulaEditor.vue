@@ -1,11 +1,13 @@
 <script setup lang="ts">
 /**
- * Formula editor (Notion's "Edit formula"): the expression, its check (valid / error with position / result type,
- * from `validateFormula`), and a catalog to insert from — the properties (`prop("Name")`) and the functions the
- * notes-core formula language supports, each with its signature and an example. Filter by typing in the search.
+ * Formula editor (Notion's "Edit formula"): the expression, its check (valid / the error with the part of the
+ * expression it is about highlighted / result type, from `validateFormula`), suggestions for the word at the cursor,
+ * and a catalog to insert from: the properties (`prop("Name")`) and the functions of the formula language
+ * (formula-catalog.ts), each with its signature and an example. Filter the catalog by typing in its search.
  */
 import { computed, ref } from 'vue'
 import { useDb } from '../context'
+import { FORMULA_FUNCTIONS, FORMULA_GROUPS, suggestFormulaFunctions, type FormulaFunction } from '../formula-catalog'
 import type { FormulaCheck } from '../types'
 import PropIcon from './PropIcon.vue'
 
@@ -16,84 +18,87 @@ const m = computed(() => db.m.value)
 const area = ref<HTMLTextAreaElement | null>(null)
 const query = ref('')
 const hover = ref<{ sig: string, example: string } | null>(null)
+/** Where the cursor is in the expression (suggestions read the word before it). */
+const caret = ref<number | null>(null)
 
-/** The formula language of notes-core (crates/notes-core/src/formula): what this catalog may offer. */
-const FUNCTIONS: Record<string, Array<{ name: string, sig: string, example: string }>> = {
-  general: [
-    { name: 'if', sig: 'if(condition, then, else)', example: 'if(prop("Done"), "✅", "⏳")' },
-    { name: 'ifs', sig: 'ifs(cond1, value1, cond2, value2, …, else)', example: 'ifs(prop("Score") > 8, "A", prop("Score") > 5, "B", "C")' },
-    { name: 'empty', sig: 'empty(value)', example: 'empty(prop("Due"))' },
-    { name: 'length', sig: 'length(text)  ·  text.length()', example: 'prop("Name").length()' },
-    { name: 'format', sig: 'format(value)', example: 'format(prop("Estimate")) + " pts"' },
-    { name: 'toNumber', sig: 'toNumber(text)', example: 'toNumber("42")' },
-  ],
-  text: [
-    { name: 'concat', sig: 'concat(text, …)', example: 'concat(prop("Name"), " – ", prop("Owner"))' },
-    { name: 'contains', sig: 'contains(text, search)', example: 'contains(prop("Name"), "bug")' },
-    { name: 'replace', sig: 'replace(text, search, with)', example: 'replace(prop("Name"), "-", " ")' },
-    { name: 'replaceAll', sig: 'replaceAll(text, search, with)', example: 'replaceAll(prop("Name"), " ", "_")' },
-    { name: 'slice', sig: 'slice(text, start, end)', example: 'slice(prop("Name"), 0, 3)' },
-    { name: 'substring', sig: 'substring(text, start, end?)', example: 'substring(prop("Name"), 0, 3)' },
-    { name: 'upper', sig: 'upper(text)  ·  text.upper()', example: 'prop("Code").upper()' },
-    { name: 'lower', sig: 'lower(text)', example: 'lower(prop("Email"))' },
-    { name: 'trim', sig: 'trim(text)', example: 'trim(prop("Name"))' },
-  ],
-  number: [
-    { name: 'round', sig: 'round(number, digits?)', example: 'round(prop("Cost") / 3, 2)' },
-    { name: 'floor', sig: 'floor(number)', example: 'floor(prop("Hours"))' },
-    { name: 'ceil', sig: 'ceil(number)', example: 'ceil(prop("Hours"))' },
-    { name: 'abs', sig: 'abs(number)', example: 'abs(prop("Delta"))' },
-    { name: 'sqrt', sig: 'sqrt(number)', example: 'sqrt(16)' },
-    { name: 'min', sig: 'min(a, b, …)', example: 'min(prop("A"), prop("B"))' },
-    { name: 'max', sig: 'max(a, b, …)', example: 'max(prop("A"), 0)' },
-    { name: 'sum', sig: 'sum(a, b, …)', example: 'sum(prop("A"), prop("B"))' },
-    { name: 'mod', sig: 'mod(a, b)', example: 'mod(prop("Week"), 2)' },
-  ],
-  date: [
-    { name: 'now', sig: 'now()', example: 'now()' },
-    { name: 'today', sig: 'today()', example: 'dateBetween(prop("Due"), today(), "days")' },
-    { name: 'dateAdd', sig: 'dateAdd(date, amount, "days" | "weeks" | "months" | "years" | "hours" | "minutes")', example: 'prop("Start").dateAdd(7, "days")' },
-    { name: 'dateBetween', sig: 'dateBetween(a, b, unit)', example: 'dateBetween(prop("End"), prop("Start"), "days")' },
-    { name: 'dateSubtract', sig: 'dateSubtract(date, amount, unit)', example: 'dateSubtract(prop("Due"), 2, "days")' },
-    { name: 'formatDate', sig: 'formatDate(date, pattern)', example: 'formatDate(prop("Due"), "DD/MM/YYYY")' },
-    { name: 'year', sig: 'year(date)', example: 'year(prop("Due"))' },
-    { name: 'month', sig: 'month(date)', example: 'month(prop("Due"))' },
-    { name: 'day', sig: 'day(date)', example: 'day(prop("Due"))' },
-    { name: 'hour', sig: 'hour(date)', example: 'hour(prop("Meeting"))' },
-    { name: 'minute', sig: 'minute(date)', example: 'minute(prop("Meeting"))' },
-    { name: 'week', sig: 'week(date)  (ISO week)', example: 'week(prop("Due"))' },
-  ],
-  logic: [
-    { name: 'and', sig: 'a and b', example: 'prop("Done") and prop("Paid")' },
-    { name: 'or', sig: 'a or b', example: 'prop("Urgent") or prop("Blocked")' },
-    { name: 'not', sig: 'not a', example: 'not prop("Done")' },
-    { name: 'true', sig: 'true', example: 'true' },
-    { name: 'false', sig: 'false', example: 'false' },
-  ],
-}
 const q = computed(() => query.value.trim().toLowerCase())
 const propItems = computed(() => db.props.value.filter(p => p.id !== props.selfId && (!q.value || p.name.toLowerCase().includes(q.value))))
-const fnGroups = computed(() => Object.entries(FUNCTIONS)
-  .map(([group, list]) => ({ group, list: list.filter(f => !q.value || f.name.toLowerCase().includes(q.value)) }))
+const fnGroups = computed(() => FORMULA_GROUPS
+  .map(group => ({ group, list: FORMULA_FUNCTIONS.filter(f => f.group === group && (!q.value || f.name.toLowerCase().includes(q.value))) }))
   .filter(g => g.list.length))
 
+/** Inside an open text literal (an odd number of unescaped `"` before the cursor). */
+const inString = (text: string) => (text.match(/(?<!\\)"/g)?.length ?? 0) % 2 === 1
+/** The identifier being typed just before the cursor (after a `.` too: `prop("Due").week|`); words may have any
+ * letters (`việc`), and nothing is suggested inside a text literal. */
+const word = computed(() => {
+  const v = props.modelValue ?? ''
+  const at = caret.value ?? v.length
+  if (inString(v.slice(0, at))) return null
+  const match = /[\p{L}_][\p{L}\p{N}\p{M}_]*$/u.exec(v.slice(0, at))
+  return match ? { text: match[0], start: at - match[0].length, end: at } : null
+})
+const suggestions = computed(() => (word.value ? suggestFormulaFunctions(word.value.text) : []))
+
+function setValue(next: string, cursor: number) {
+  emit('update:modelValue', next)
+  caret.value = cursor
+  requestAnimationFrame?.(() => {
+    area.value?.focus()
+    area.value?.setSelectionRange(cursor, cursor)
+  })
+}
 /** Inserts at the cursor (a function: its name and parentheses, the cursor inside). */
 function insert(text: string, back = 0) {
   const el = area.value
   const v = props.modelValue ?? ''
   const start = el?.selectionStart ?? v.length
   const end = el?.selectionEnd ?? v.length
-  emit('update:modelValue', v.slice(0, start) + text + v.slice(end))
-  requestAnimationFrame?.(() => {
-    el?.focus()
-    const at = start + text.length - back
-    el?.setSelectionRange(at, at)
-  })
+  setValue(v.slice(0, start) + text + v.slice(end), start + text.length - back)
+}
+const insertOf = (f: FormulaFunction) => f.insert ?? { text: `${f.name}()`, back: 1 }
+/** A suggestion replaces the word being typed. */
+function complete(f: FormulaFunction) {
+  const w = word.value
+  const v = props.modelValue ?? ''
+  if (!w) return insertFn(f)
+  const { text, back } = insertOf(f)
+  setValue(v.slice(0, w.start) + text + v.slice(w.end), w.start + text.length - back)
 }
 /** A one-word name goes in bare (`Price`), any other as `prop("Name")` (the formula language reads both). */
-const propRef = (name: string) => (/^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) && !['true', 'false', 'and', 'or', 'not'].includes(name) ? name : `prop("${name}")`)
-const insertFn = (name: string) => (['and', 'or', 'not', 'true', 'false'].includes(name) ? insert(` ${name} `) : insert(`${name}()`, 1))
+const propRef = (name: string) => (/^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) && !FORMULA_FUNCTIONS.some(f => f.name === name) ? name : `prop("${name}")`)
+const insertFn = (f: FormulaFunction) => {
+  const { text, back } = insertOf(f)
+  insert(text, back)
+}
+const onInput = (event: Event) => {
+  const el = event.target as HTMLTextAreaElement
+  caret.value = el.selectionStart
+  emit('update:modelValue', el.value)
+}
 const typeLabel = computed(() => (props.check?.ok && props.check.type ? m.value.formulaTypes[props.check.type] ?? props.check.type : null))
+
+/** The error and the part of the expression it is about: [before, the part, after] (a one-character mark at the end
+ * when the error points past the text, as an unfinished expression does). */
+const failure = computed(() => (props.check && !props.check.ok ? props.check : null))
+/** The error is in another formula this one reads: its name (its offsets are not this expression's). */
+const otherFormula = computed(() => {
+  const id = failure.value?.propId
+  if (!id || id === props.selfId) return null
+  return db.props.value.find(p => p.id === id)?.name ?? id
+})
+const span = computed(() => {
+  const f = failure.value
+  if (!f || f.position === undefined || otherFormula.value) return null
+  const v = props.modelValue ?? ''
+  const start = Math.max(0, Math.min(f.position, v.length))
+  const end = Math.max(start, Math.min(f.end ?? start + 1, v.length))
+  return { start, end, parts: [v.slice(0, start), v.slice(start, end) || ' ', v.slice(end)] as const }
+})
+const where = computed(() => {
+  if (otherFormula.value) return m.value.formulaErrorIn.replace('{name}', otherFormula.value)
+  return span.value ? m.value.formulaErrorAt.replace('{start}', String(span.value.start)).replace('{end}', String(span.value.end)) : ''
+})
 </script>
 
 <template>
@@ -106,13 +111,23 @@ const typeLabel = computed(() => (props.check?.ok && props.check.type ? m.value.
       :placeholder="m.formulaPlaceholder"
       :aria-label="m.formula"
       :aria-invalid="check?.ok === false || undefined"
-      @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
+      @input="onInput"
+      @click="caret = ($event.target as HTMLTextAreaElement).selectionStart"
+      @keyup="caret = ($event.target as HTMLTextAreaElement).selectionStart"
     />
     <div class="me-db-formula-status">
       <span v-if="checking" class="me-db-hint">{{ m.formulaChecking }}</span>
-      <span v-else-if="check && !check.ok" class="me-db-error" role="alert">{{ check.error }}<template v-if="check.position !== undefined"> (@{{ check.position }})</template></span>
+      <span v-else-if="failure" class="me-db-error" role="alert">{{ failure.error }}<template v-if="where"> ({{ where }})</template></span>
       <span v-else-if="check?.ok" class="me-db-hint is-ok">{{ m.formulaOk }}</span>
       <span v-if="typeLabel" class="me-db-menu-value" data-formula-type>{{ m.formulaType }}: {{ typeLabel }}</span>
+    </div>
+    <code v-if="!checking && span" class="me-db-mono me-db-formula-where" data-formula-where>{{ span.parts[0] }}<mark class="me-db-formula-mark" data-formula-error-span>{{ span.parts[1] }}</mark>{{ span.parts[2] }}</code>
+    <div v-if="suggestions.length" class="me-db-formula-suggest" role="listbox" :aria-label="m.formulaSuggestions">
+      <span class="me-menu-label">{{ m.formulaSuggestions }}</span>
+      <button v-for="f in suggestions" :key="f.name" type="button" class="me-menu-item" role="option" :aria-selected="false" :data-suggest-fn="f.name" :title="f.sig" @mousedown.prevent @click="complete(f)" @mouseenter="hover = f">
+        <span class="me-menu-title me-db-mono">{{ f.name }}</span>
+        <span class="me-db-hint me-db-mono">{{ f.sig }}</span>
+      </button>
     </div>
     <div class="me-db-formula-catalog">
       <div class="me-db-formula-list">
@@ -123,7 +138,7 @@ const typeLabel = computed(() => (props.check?.ok && props.check.type ? m.value.
         </button>
         <template v-for="g in fnGroups" :key="g.group">
           <div class="me-menu-label">{{ m.formulaGroups[g.group] ?? g.group }}</div>
-          <button v-for="f in g.list" :key="f.name" type="button" class="me-menu-item" :data-insert-fn="f.name" @click="insertFn(f.name)" @mouseenter="hover = f">
+          <button v-for="f in g.list" :key="f.name" type="button" class="me-menu-item" :data-insert-fn="f.name" @click="insertFn(f)" @mouseenter="hover = f">
             <span class="me-menu-title me-db-mono">{{ f.name }}</span>
           </button>
         </template>

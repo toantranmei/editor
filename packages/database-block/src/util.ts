@@ -31,6 +31,20 @@ export function positionAfter(last: string | undefined): string {
 
 export const byPosition = <T extends { position: string }>(a: T, b: T) => (a.position < b.position ? -1 : a.position > b.position ? 1 : 0)
 
+/**
+ * The views a database block shows as tabs, by position: those it lists (`ids`, a linked database block), else the
+ * database's own views (not `linked`). Falls back to the own views when none listed is left, then to every view.
+ */
+export function blockViews(all: readonly View[], ids?: readonly string[] | null): View[] {
+  const sorted = [...all].sort(byPosition)
+  if (ids?.length) {
+    const listed = sorted.filter(v => ids.includes(v.id))
+    if (listed.length) return listed
+  }
+  const own = sorted.filter(v => !v.config.linked)
+  return own.length ? own : sorted
+}
+
 /** Accent- and case-insensitive text, like the contract's `fold` matching. */
 export const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
 
@@ -156,19 +170,20 @@ export function coverImage(value: unknown): string | null {
   return img?.url ?? null
 }
 
-/** Copies every writable value (not formulas, rollups, created_* …) of each row into a new row right after it. */
+/** Copies every writable value (not formulas, rollups, created_* …) and the page icon of each row into a new row
+ * right after it. */
 export function duplicateRows(db: { props: { value: Prop[] }, source: DatabaseSource }, rows: Row[]): void {
   const keep = new Set(db.props.value.filter(p => !isReadOnly(p.type)).map(p => p.id))
   for (const row of [...rows].reverse()) {
     const values = Object.fromEntries(Object.entries(row.values).filter(([k, v]) => keep.has(k) && v !== null && v !== undefined))
-    db.source.createRow({ values, after: row.id })
+    db.source.createRow({ values, after: row.id, ...(row.icon ? { icon: row.icon } : {}) })
   }
 }
 
 /** Property types a view can group by (Board: only those that make columns). */
 export function groupableTypes(viewType: ViewType | undefined): PropType[] {
   return viewType === 'board'
-    ? ['select', 'status', 'person', 'checkbox', 'multi_select']
+    ? ['select', 'status', 'person', 'checkbox', 'multi_select', 'formula']
     : ['select', 'status', 'multi_select', 'person', 'checkbox', 'text', 'url', 'email', 'phone', 'date', 'relation']
 }
 
@@ -177,5 +192,18 @@ export function pageIcon(view: View | undefined, row: Row | undefined): string |
   if (!row?.icon || view?.config.show_page_icon === false) return null
   return row.icon
 }
+
+/** `url` when it is an `http(s):` or `mailto:` URL a link may open, else undefined (`javascript:`, relative, …). */
+export function safeLink(url: unknown): string | undefined {
+  const v = typeof url === 'string' ? url.trim() : ''
+  if (!/^(https?:\/\/|mailto:)/i.test(v)) return undefined
+  try {
+    return new URL(v).protocol.match(/^(https?|mailto):$/) ? v : undefined
+  }
+  catch {
+    return undefined
+  }
+}
+
 /** An icon given as an image (URL / data URI) rather than an emoji. */
 export const isImageIcon = (icon: string) => /^(https?:|data:|blob:|\/)/.test(icon)

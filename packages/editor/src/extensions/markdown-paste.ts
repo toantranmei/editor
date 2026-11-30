@@ -6,8 +6,9 @@ import { safeUrl } from '../safe-url'
 /**
  * Pasting Markdown as plain text (from a chat, a README, an LLM answer…) gives blocks instead of
  * one paragraph per line (KS-BUG-11): headings, bullet / numbered / task lists (nested by
- * indentation), quotes, fenced code, dividers, and inline bold, italic, strike, code and links
- * (bare http(s) URLs too). Tiptap's paste rules are not run on the result: they would undo
+ * indentation), quotes, fenced code, dividers, toggles and toggle headings (`<details>` with a
+ * `<summary>` line, `<summary>## Title</summary>` for a heading: what the Markdown export writes),
+ * and inline bold, italic, strike, code and links (bare http(s) URLs too). Tiptap's paste rules are not run on the result: they would undo
  * escapes (`\\*x\\*`) and the word rules (`__init__.py`).
  *
  * Converted only when the text clearly is Markdown (`looksLikeMarkdown`), at most
@@ -135,7 +136,11 @@ export function looksLikeMarkdown(text: string): boolean {
   if (text.length > MARKDOWN_PASTE_MAX) return false
   let openFence: string | null = null
   let previousList: boolean | null = null // previous non-blank line was a list item: ordered?
+  let details = false
   for (const raw of splitLines(text)) {
+    const tag = raw.trim()
+    if (tag === '<details>') details = true
+    else if (details && tag === '</details>') return true
     const line = classify(raw)
     if (openFence !== null) {
       if (closesFence(line, openFence)) return true
@@ -347,13 +352,62 @@ function unquote(line: string, all: boolean): string {
   return line.slice(at)
 }
 
+const SUMMARY = /^<summary>(.*)<\/summary>$/
+
+/** Line of the `</details>` matching each `<details>` line (unclosed ones have none), in one pass. */
+function matchDetails(lines: string[]): Map<number, number> {
+  const closes = new Map<number, number>()
+  const open: number[] = []
+  lines.forEach((line, i) => {
+    const tag = line.trim()
+    if (tag === '<details>') open.push(i)
+    else if (tag === '</details>' && open.length) closes.set(open.pop()!, i)
+  })
+  return closes
+}
+
+/**
+ * `<details>` at line `i` up to its matching `</details>` at `end`: a toggle, or a toggle heading when the
+ * summary is a heading (`<summary>## Title</summary>`).
+ */
+function detailsBlock(lines: string[], i: number, end: number, depth: number): JSONContent {
+  let body = lines.slice(i + 1, end)
+  const first = body.findIndex(l => l.trim())
+  const summary = first === -1 ? null : SUMMARY.exec(body[first]!.trim())
+  if (summary) body = body.slice(first + 1)
+  let title = summary?.[1]?.trim() ?? ''
+  let level = 0
+  while (title[level] === '#' && level < 4) level++
+  if (level > 0 && level <= 3 && isSpace(title[level])) title = title.slice(level).trim()
+  else level = 0
+  const inner = depth + 1 >= MAX_DEPTH
+    ? body.filter(l => l.trim()).map(l => paragraph(l.trim()))
+    : markdownToBlocks(body.join('\n'), depth + 1)
+  const content = parseInline(title)
+  return {
+    type: level ? 'toggleHeading' : 'details',
+    ...(level ? { attrs: { level } } : {}),
+    content: [
+      { type: 'detailsSummary', ...(content.length ? { content } : {}) },
+      { type: 'detailsContent', content: inner.length ? inner : [{ type: 'paragraph' }] },
+    ],
+  }
+}
+
 /** Block Markdown → Tiptap JSON blocks (types are mapped to the schema by `fitToSchema`). */
 export function markdownToBlocks(markdown: string, depth = 0): JSONContent[] {
   const lines = splitLines(markdown)
   const kinds = lines.map(classify)
   const blocks: JSONContent[] = []
+  const closes = matchDetails(lines)
   for (let i = 0; i < lines.length;) {
     const kind = kinds[i]!
+    const close = closes.get(i)
+    if (close !== undefined) {
+      blocks.push(detailsBlock(lines, i, close, depth))
+      i = close + 1
+      continue
+    }
     if (kind.kind === 'fence') {
       const body: string[] = []
       i++
@@ -409,7 +463,7 @@ export function markdownToBlocks(markdown: string, depth = 0): JSONContent[] {
 
 /** Replaces node / mark types the editor doesn't have (e.g. no task lists loaded) with plain ones. */
 export function fitToSchema(node: JSONContent, schema: Schema): JSONContent {
-  const map: Record<string, string> = { taskList: 'bulletList', taskItem: 'listItem' }
+  const map: Record<string, string> = { taskList: 'bulletList', taskItem: 'listItem', toggleHeading: 'details' }
   let type = node.type!
   if (type !== 'text' && !schema.nodes[type]) type = schema.nodes[map[type] ?? ''] ? map[type]! : 'paragraph'
   const out: JSONContent = { ...node, type }

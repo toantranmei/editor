@@ -10,6 +10,7 @@
  */
 import { Check } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { normalizeActions } from '../actions'
 import { useDb } from '../context'
 import type { DateDisplay, FormulaCheck, NumberFormat, Prop, PropConfig, PropType, RollupFn, SelectOption } from '../types'
 import { clone, CREATABLE_TYPES, OPTION_TYPES, placeColumn, positionAfter, uuidv7 } from '../util'
@@ -37,6 +38,8 @@ const editing = computed(() => !!current.value)
 const type = ref<PropType>(props.prop?.type ?? props.initialType ?? 'text')
 const name = ref(props.prop?.name ?? '')
 const config = ref<PropConfig>(clone(props.prop?.config) ?? {})
+// A button's steps are saved in the shared schema (older ones are rewritten with the next save).
+if (props.prop?.type === 'button' && config.value.actions) config.value.actions = normalizeActions(config.value.actions, db.databaseId)
 /** New property: its type is picked (the settings show instead of the type list). */
 const picked = ref(!!props.prop || !!props.initialType)
 const nameInput = ref<HTMLInputElement | null>(null)
@@ -89,14 +92,16 @@ const check = ref<FormulaCheck | null>(null)
 const checking = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 let seq = 0
-watch(() => config.value.expression, (expr) => {
+// Again when `replace_literal` changes ("Use regex"): the same expression may then mean something else.
+watch([() => config.value.expression, () => config.value.replace_literal], ([expr]) => {
   if (type.value !== 'formula' || !db.source.validateFormula) return
   clearTimeout(timer)
   checking.value = true
   timer = setTimeout(async () => {
     const mine = ++seq
     try {
-      const res = await db.source.validateFormula!(expr ?? '')
+      // With the property: a host checks the formula as it computes it (its config may change the meaning).
+      const res = await db.source.validateFormula!(expr ?? '', { id: current.value?.id, config: clone({ ...config.value }) })
       if (mine === seq) check.value = res
     }
     catch (error) {
@@ -108,6 +113,13 @@ watch(() => config.value.expression, (expr) => {
   }, 250)
 }, { immediate: true })
 onBeforeUnmount(() => clearTimeout(timer))
+
+/** An older formula (saved before regex patterns) keeps `replace` / `replaceAll` patterns plain text
+ * (`config.replace_literal`, set by the host): "Use regex" turns that off. `false`, not removed: a host keeps a flag
+ * that a write leaves out. The check above runs again with it. */
+function useRegex() {
+  config.value = { ...config.value, replace_literal: false }
+}
 
 const relationProps = computed(() => db.props.value.filter(p => p.type === 'relation'))
 const rollupRelation = computed(() => db.props.value.find(p => p.id === config.value.relation_prop_id))
@@ -316,6 +328,10 @@ function pick(t: PropType) {
       <div v-else-if="type === 'formula'" class="me-db-field">
         <span class="me-menu-label">{{ m.formula }}</span>
         <FormulaEditor v-model="config.expression" :check="check" :checking="checking" :self-id="current?.id" />
+        <div v-if="config.replace_literal === true" class="me-db-formula-legacy" role="note" data-formula-legacy>
+          <span class="me-db-hint">{{ m.formulaLegacyReplace }}</span>
+          <button type="button" class="me-btn" data-action="formula-use-regex" @click="useRegex">{{ m.formulaUseRegex }}</button>
+        </div>
       </div>
 
       <template v-else-if="type === 'relation'">

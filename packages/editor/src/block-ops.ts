@@ -176,7 +176,7 @@ export function turnBlocksInto(editor: Editor, range: BlockRange, block: BlockTy
   const chain = editor.chain().focus().command(({ tr }) => {
     // Unwrap toggles from last to first so earlier positions stay valid.
     for (const { node, pos } of blocksIn(tr.doc, range).reverse()) {
-      if (node.type.name !== 'details') continue
+      if (node.type.name !== 'details' && node.type.name !== 'toggleHeading') continue
       const [summary, content] = [node.child(0), node.child(1)]
       const paragraph = tr.doc.type.schema.nodes.paragraph!.create(null, summary.content)
       const fragment = Fragment.from(paragraph).append(content.content)

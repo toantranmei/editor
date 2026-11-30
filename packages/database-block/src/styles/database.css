@@ -60,7 +60,12 @@
     min-width: 0;
     border-bottom: var(--me-border-width-thin) solid var(--me-database-border);
     container-type: inline-size;
+    /* A narrow database (one in a 1/4 column: Notion's Support Desk "Dashboard"): the toolbar goes to a line of its
+       own below the tabs, which keep at least `tabsMinWidth`; before, the toolbar took the whole row and the tabs
+       (min-width 0) shrank to nothing. Wide ones keep one line: the tabs take the room the toolbar leaves. */
+    flex-wrap: wrap;
   }
+  .me-db-topbar > .me-db-tabs { flex: 1 1 0; min-width: min(100%, var(--me-database-tabs-min-width)); }
   /* Tabs stay on one line and scroll sideways (no scrollbar), like Notion's view bar. */
   .me-db-tabs {
     display: flex;
@@ -142,7 +147,8 @@
   .me-db-toolbar .me-db-tool:not(.is-on):not(.me-db-new) { transition: opacity var(--me-duration-fast) ease; }
   .me-db:not(:hover):not(:focus-within) .me-db-toolbar .me-db-tool:not(.is-on):not([aria-expanded="true"]) { opacity: 0.45; }
   /* Status chips carry a dot in their group color, like Notion. */
-  .me-db-tag.is-status::before { width: calc(var(--me-space-3) + var(--me-space-1)); height: calc(var(--me-space-3) + var(--me-space-1)); flex: none; border-radius: var(--me-rounded-full); background: currentColor; content: ''; }
+  .me-db-tag.is-status::before { width: calc(var(--me-space-3) + var(--me-space-1)); height: calc(var(--me-space-3) + var(--me-space-1)); flex: none; border-radius: var(--me-rounded-full); background: var(--me-tint-text, currentColor); content: ''; }
+  .me-db-tag.is-status:not([data-color])::before { background: var(--me-database-muted-color); }
   .me-db-tag.is-status { border-radius: var(--me-rounded-full); }
   .me-db-badge {
     min-width: var(--me-font-size-md);
@@ -249,6 +255,22 @@
   }
   /* Inside a loaded database (title and tabs already shown): the rows' space only. */
   .me-db .me-db-empty.is-loading { min-height: var(--me-database-loading-body-height); }
+  /* A loading database drawn as its layout (ViewSkeleton.vue), at its last height: no "Loading…", no jump. */
+  .me-db-loading {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--me-space-2);
+    box-sizing: border-box;
+    min-height: var(--me-db-reserved-height, var(--me-database-loading-height));
+    overflow: hidden;
+  }
+  .me-db .me-db-loading { min-height: var(--me-db-reserved-height, var(--me-database-loading-body-height)); }
+  .me-db-loading.is-board, .me-db-loading.is-gallery { flex-direction: row; align-items: flex-start; gap: var(--me-database-column-gap); }
+  .me-db-loading-line { display: flex; align-items: center; height: var(--me-database-row-height); border-bottom: var(--me-border-width-thin) solid var(--me-database-border); }
+  .me-db-loading-column { display: flex; flex: none; flex-direction: column; gap: var(--me-database-card-gap); width: var(--me-database-column-width); padding: var(--me-space-2); border-radius: var(--me-database-radius); background: var(--me-database-column-bg); }
+  .me-db-loading-card { display: flex; flex: none; align-items: flex-start; height: calc(var(--me-database-row-height) * 2); padding: var(--me-database-card-padding); border-radius: var(--me-database-card-radius); background: var(--me-database-card-bg); box-shadow: var(--me-database-card-shadow); }
+  .me-db-loading.is-gallery .me-db-loading-card { width: var(--me-database-gallery-medium); height: calc(var(--me-database-row-height) * 3); }
   .me-db-danger { color: var(--me-database-danger-color); }
   .me-db-hidden-input { position: absolute; width: 0; height: 0; opacity: 0; pointer-events: none; }
   .me-db-row { display: flex; align-items: center; gap: var(--me-space-3); }
@@ -289,6 +311,9 @@
   }
   .me-db-scroll { position: relative; overflow: auto; max-height: var(--me-database-max-height); }
   .me-db-scroll.is-full { max-height: var(--me-database-full-height); }
+  /* Inline gallery, list and board lie in the page flow like Notion's (also in a column): the page scrolls them, they
+     have no scroll box of their own (the load limit bounds what they render; a board still scrolls sideways). */
+  .me-db-scroll.is-flow { max-height: none; overflow-y: hidden; }
   /* List / gallery: as tall as their content (inline height), capped by the scroll area's max-height. */
   .me-db-list, .me-db-gallery { min-height: var(--me-database-row-height); }
   .me-db-virtual { position: relative; width: 100%; }
@@ -297,6 +322,15 @@
   .me-db-value { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--me-database-tag-gap); min-width: 0; max-width: 100%; overflow: hidden; }
   .me-db-value.is-number { justify-content: flex-end; width: 100%; font-variant-numeric: tabular-nums; }
   .me-db-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A formula's styled text (style(), link()): colors come from [data-text-color] / [data-bg-color]. */
+  .me-db-styled { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .me-db-styled[data-bg-color] { padding: 0 var(--me-space-1); border-radius: var(--me-rounded-xs); }
+  .me-db-styled.is-bold { font-weight: var(--me-font-weight-semibold); }
+  .me-db-styled.is-italic { font-style: italic; }
+  .me-db-styled.is-underline { text-decoration-line: underline; }
+  .me-db-styled.is-strike { text-decoration-line: line-through; }
+  .me-db-styled.is-underline.is-strike { text-decoration-line: underline line-through; }
+  .me-db-styled.is-code { font-family: var(--me-font-mono); font-size: var(--me-font-size-sm); }
   .me-db-tag {
     display: inline-flex;
     flex: none;
@@ -305,11 +339,13 @@
     height: var(--me-database-tag-height);
     padding: var(--me-database-tag-padding);
     border-radius: var(--me-database-tag-radius);
-    background: var(--me-tint-bg, var(--me-database-default-tag-bg));
-    color: var(--me-tint-text, var(--me-database-default-tag-text));
+    background: var(--me-tint-tag-bg, var(--me-database-default-tag-bg));
+    color: var(--me-tint-tag-text, var(--me-database-default-tag-text));
     font-size: var(--me-database-tag-font-size);
     white-space: nowrap;
   }
+  /* An option without a color is the default tag, even inside a colored board column (whose tint it would take). */
+  .me-db-tag:not([data-color]) { background: var(--me-database-default-tag-bg); color: var(--me-database-default-tag-text); }
   .me-db-tag-remove { display: inline-flex; color: inherit; opacity: 0.6; }
   .me-db-tag-remove:hover { opacity: 1; }
   .me-db-tag-remove svg { width: var(--me-font-size-xs); height: var(--me-font-size-xs); }
@@ -512,11 +548,20 @@
   /* The left column of the catalog, not at the popover's edge: scrolls in place (only up and down). */
   .me-db-formula-list { display: flex; flex-direction: column; max-height: calc(var(--me-database-calendar-cell-height) * 2.5); overflow-x: hidden; overflow-y: auto; }
   .me-db-formula-doc { display: flex; flex-direction: column; gap: var(--me-space-2); font-size: var(--me-font-size-xs); }
+  .me-db-formula-where { display: block; padding: var(--me-space-2); border-radius: var(--me-radius-sm); background: var(--me-database-header-bg); font-size: var(--me-font-size-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .me-db-formula-mark { background: var(--me-palette-red-bg); color: var(--me-database-error-color); text-decoration: underline wavy; text-underline-offset: var(--me-space-1); }
+  .me-db-formula-suggest { display: flex; flex-direction: column; }
+  .me-db-formula-suggest .me-menu-item { justify-content: flex-start; gap: var(--me-space-2); }
+  .me-db-formula-legacy { display: flex; align-items: center; justify-content: space-between; gap: var(--me-space-2); padding: var(--me-space-2); border-radius: var(--me-radius-sm); background: var(--me-palette-yellow-bg); }
+  .me-db-formula-error { color: var(--me-database-error-color); font-size: var(--me-font-size-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .me-db-formula-error-at { color: var(--me-database-muted-color); }
   .me-db-mono { font-family: var(--me-font-mono); font-size: var(--me-font-size-xs); white-space: pre-wrap; word-break: break-word; }
   /* Sub-items: toggle before the title, sub-item rows indented under their parent. */
   .me-db-row-icon { display: inline-block; flex: none; width: var(--me-font-size-md); margin-right: var(--me-space-2); font-size: var(--me-font-size-md); line-height: 1; text-align: center; vertical-align: text-bottom; }
   .me-db-row-icon.is-image { height: var(--me-font-size-md); border-radius: var(--me-database-radius); object-fit: cover; }
   .me-db-list-open .me-db-row-icon { margin-right: 0; }
+  /* An image icon inside an icon span (static render, the database title): the size of the text around it. */
+  .me-db-row-icon-image, .me-db-icon-image, .me-db-link-icon-image { width: var(--me-database-icon-image-size); height: var(--me-database-icon-image-size); border-radius: var(--me-database-radius); object-fit: contain; vertical-align: text-bottom; }
   .me-db-subtoggle { flex: none; margin-right: var(--me-space-1); }
   .me-db-tr.is-child .me-db-td.is-first { padding-left: calc(var(--me-space-8) + var(--me-space-2)); }
   .me-db-tr.is-child .me-db-td { background-color: var(--me-db-cc-bg, var(--me-database-calendar-outside-bg)); }
@@ -612,6 +657,8 @@
   .me-db-new-row.is-static { display: flex; }
   .me-db-new-row.is-card { position: static; height: auto; padding: var(--me-space-2); border-radius: var(--me-database-radius); }
   .me-db-new-row.is-card:hover { background: var(--me-database-hover-bg); }
+  /* An empty column: Notion's "+ New page" placeholder, a card-sized box. */
+  .me-db-new-row.is-card.is-empty { min-height: calc(var(--me-database-tag-height) * 2); border: var(--me-border-width-thin) solid var(--me-database-border); background: var(--me-database-card-bg); }
   .me-db-tf { justify-content: flex-end; color: var(--me-database-aggregate-color); text-align: right; }
   .me-db-tf.me-db-gutter { justify-content: flex-start; }
   .me-db-tf:hover { background: var(--me-database-hover-bg); }
@@ -804,7 +851,9 @@
   .me-db-card.is-dragging { opacity: 0.5; }
   .me-db-card.is-drop-before { box-shadow: var(--me-database-card-shadow), 0 calc(-1 * var(--me-database-drop-indicator-width)) 0 var(--me-database-drop-indicator); }
   .me-db-card.is-placeholder { cursor: default; }
-  .me-db-card-title { max-width: 100%; overflow: hidden; font-weight: var(--me-font-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+  /* The title never gives way to the properties (a flex item with overflow hidden would shrink to nothing) and wraps
+     like Notion's, whole words first. */
+  .me-db-card-title { flex: none; max-width: 100%; font-weight: var(--me-font-weight-medium); overflow-wrap: anywhere; white-space: normal; }
   .me-db-cover {
     display: block;
     flex: none;
@@ -859,7 +908,9 @@
 
   .me-db-board[data-size="s"] .me-db-column { width: calc(var(--me-database-column-width) * 0.8); }
   .me-db-board[data-size="l"] .me-db-column { width: calc(var(--me-database-column-width) * 1.25); }
+  /* "Color columns" (Notion's): the column takes its option's tint, its cards a lighter one of the same color. */
   .me-db-column.is-colored { background: var(--me-tint-bg, var(--me-database-column-bg)); }
+  .me-db-column.is-colored .me-db-card:not([data-cc]) { background: color-mix(in srgb, var(--me-tint-bg) 45%, var(--me-database-card-bg, var(--me-color-bg))); }
   .me-db-column.is-colored.is-over { background: var(--me-database-drop-bg); }
   .is-fit .me-db-cover-img { object-fit: contain; }
   .me-db-cover-empty { width: 100%; height: var(--me-font-size-lg); margin-top: calc(var(--me-database-cover-height) / 2 - var(--me-font-size-md)); color: var(--me-database-faint-color); }
@@ -876,7 +927,10 @@
   .me-db-card.is-new svg { width: var(--me-font-size-sm); height: var(--me-font-size-sm); }
 
   /* ── Gallery & list ──────────────────────────────────────────── */
-  .me-db-gallery-line { position: absolute; top: 0; left: 0; display: grid; gap: var(--me-database-column-gap); }
+  /* A line is as tall as its tallest card (measured by the virtualizer); a card is never shorter than the estimate. */
+  .me-db-gallery-line { position: absolute; top: 0; left: 0; display: grid; align-items: stretch; gap: var(--me-database-column-gap); }
+  .me-db-gallery-line > .me-db-card { min-height: var(--me-db-card-min, auto); }
+  .me-db-gallery-wrap { display: flex; flex-direction: column; min-width: 0; }
   .me-db-list-item {
     position: absolute;
     top: 0;
@@ -890,9 +944,15 @@
   }
   .me-db-list-item.is-group { border-bottom: 0; }
   .me-db-list-item:hover { background: var(--me-database-hover-bg); }
-  .me-db-list-open { display: flex; flex: 1; align-items: center; gap: var(--me-space-3); min-width: 0; text-align: left; }
+  /* Notion's list: the title takes the room on the left; the properties sit compact on the right, each whole (a long
+     text truncates in its box), on one line of the row's height. Those that do not fit are left out, never squeezed
+     into slivers: the properties wrap, and every line past the first is clipped. */
+  .me-db-list-open { display: flex; flex: 1 1 0; align-items: center; gap: var(--me-space-3); min-width: 0; height: 100%; text-align: left; }
   .me-db-list-title { overflow: hidden; font-weight: var(--me-font-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
-  .me-db-list-props { display: flex; flex: none; gap: var(--me-space-4); max-width: 60%; overflow: hidden; }
+  .me-db-list-props { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-content: flex-start; align-items: center; justify-content: flex-end; gap: 0 var(--me-space-3); min-width: 0; max-width: 60%; height: calc(var(--me-database-tag-height) + var(--me-space-1)); overflow: hidden; color: var(--me-database-muted-color); font-size: var(--me-font-size-xs); white-space: nowrap; }
+  .me-db-list-prop { display: inline-flex; flex: 0 0 auto; align-items: center; height: calc(var(--me-database-tag-height) + var(--me-space-1)); max-width: var(--me-database-list-prop-max-width); overflow: hidden; }
+  .me-db-list-prop > .me-db-value { flex-wrap: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .me-db-list-prop .me-db-text, .me-db-list-prop .me-db-link { overflow: hidden; text-overflow: ellipsis; }
   .me-db-list-item.is-child { padding-left: calc(var(--me-space-2) + var(--me-space-8) * var(--me-db-depth, 1)); }
   .me-db-list-item .me-db-subtoggle { margin-right: 0; }
   .me-db-subtoggle-space { flex: none; width: var(--me-box-bar-button-size); }

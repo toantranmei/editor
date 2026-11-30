@@ -13,7 +13,7 @@ function collect() {
   const list: Entry[] = []
   props.editor.state.doc.descendants((node, pos) => {
     if (node.type.name === 'heading') list.push({ pos, level: node.attrs.level, text: node.textContent })
-    else if (node.type.name === 'details' && node.attrs.level) list.push({ pos, level: node.attrs.level, text: node.firstChild?.textContent ?? '' })
+    else if ((node.type.name === 'details' || node.type.name === 'toggleHeading') && node.attrs.level) list.push({ pos, level: node.attrs.level, text: node.firstChild?.textContent ?? '' })
     return node.type.name !== 'heading'
   })
   entries.value = list

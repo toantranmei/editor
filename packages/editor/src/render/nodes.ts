@@ -1,9 +1,10 @@
 import type { JSONContent } from '@tiptap/core'
 import { type DateValue, formatDateValue } from '../date-utils'
-import { toEmbedUrl } from '../extensions/embed-url'
+import { columnTracks } from '../extensions/column-tracks'
+import { EMBED_SANDBOX, embedHostAllowed, resolvedFrame, storedResolution, toEmbedUrl } from '../extensions/embed-url'
 import { HTML_MAX_HEIGHT, HTML_MIN_HEIGHT, htmlBlockDocument } from '../extensions/html-document'
 import { highlightCode } from './highlight'
-import { attr, escapeHtml, isExternal } from './html'
+import { attr, escapeHtml, iconImageSrc, isExternal } from './html'
 import type { RenderState } from './index'
 import type { MarkRenderer, NodeRenderer, RenderContext } from './types'
 
@@ -45,7 +46,7 @@ export function collectHeadings(doc: JSONContent | null | undefined) {
       headings.push({ level: Number(node.attrs?.level) || 1, text, id: anchor(node, text) })
       return
     }
-    if (node.type === 'details' && node.attrs?.level) {
+    if ((node.type === 'details' || node.type === 'toggleHeading') && node.attrs?.level) {
       const text = node.content?.[0] ? textOf(node.content[0]) : ''
       headings.push({ level: Number(node.attrs.level) || 1, text, id: anchor(node, text) })
     }
@@ -91,6 +92,34 @@ function fileSize(bytes: unknown): string {
   const units = ['B', 'KB', 'MB', 'GB']
   const i = Math.min(units.length - 1, Math.floor(Math.log(n) / Math.log(1024)))
   return `${(n / 1024 ** i).toFixed(i ? 1 : 0)} ${units[i]}`
+}
+
+/** A link card (bookmark, and embeds of hosts that may not be framed). */
+/** The sandboxed frame of an embed (inside its `.me-media`). */
+export function embedFrameHtml(src: string, height: number, style = ''): string {
+  return `<div class="me-embed"${style}><iframe class="me-embed-frame"${attr('src', src)} height="${height}"`
+    + ` sandbox="${EMBED_SANDBOX}" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`
+}
+
+function bookmarkCard(node: JSONContent, ctx: RenderContext, a: Record<string, any>, extra = ''): string {
+  const url = ctx.safeUrl(a.url, 'link')
+  if (!url || !/^https?:\/\//i.test(url)) return ''
+  const title = typeof a.title === 'string' && a.title ? a.title : null
+  const description = typeof a.description === 'string' && a.description ? a.description : null
+  const image = ctx.safeUrl(a.image, 'media')
+  const favicon = ctx.safeUrl(a.favicon, 'media')
+  let host = url
+  try {
+    host = new URL(url).host
+  }
+  catch { /* keep the URL */ }
+  return `<div class="me-media" data-type="bookmark"${ctx.blockAttrs(node)}${extra}><a class="me-bookmark"${linkAttrs(url, ctx)}>`
+    + `<span class="me-bookmark-body"><span class="me-bookmark-title">${escapeHtml(title ?? url)}</span>`
+    + (description ? `<span class="me-bookmark-description">${escapeHtml(description)}</span>` : '')
+    + `<span class="me-bookmark-url">${favicon ? `<img class="me-bookmark-favicon"${attr('src', favicon)} alt="" referrerpolicy="no-referrer">` : ''}`
+    + `<span class="me-bookmark-host">${escapeHtml(title ? host : url)}</span></span></span>`
+    + (image ? `<span class="me-bookmark-image"><img class="me-bookmark-img"${attr('src', image)} alt="" loading="lazy" referrerpolicy="no-referrer"></span>` : '')
+    + '</a></div>'
 }
 
 const FILE_ICONS: Record<string, string> = { file: 'file', audio: 'audio', video: 'video' }
@@ -146,23 +175,76 @@ export const builtinNodes: Record<string, NodeRenderer> = {
   },
 
   embed: (node, ctx) => {
-    const src = ctx.safeUrl(typeof node.attrs?.src === 'string' ? toEmbedUrl(node.attrs.src) : null, 'frame')
+    const a = node.attrs ?? {}
+    const width = num(a.width)
+    const style = width && width > 0 ? ` style="max-width:${Math.round(width)}px"` : ''
+    if (a.kind === 'video' || a.kind === 'audio') {
+      const src = ctx.safeUrl(a.src, 'media')
+      if (!src) return ''
+      return `<div class="me-media"${ctx.blockAttrs(node)} data-kind="${a.kind}"><div class="me-embed"${style}><${a.kind} class="me-file-player"${attr('src', src)} controls preload="metadata"></${a.kind}></div></div>`
+    }
+    if (a.kind === 'pdf') {
+      // A read-only page links the PDF (an iframe of a file on the page's own site would run with its rights).
+      const src = ctx.safeUrl(a.src, 'link')
+      return src ? bookmarkCard(node, ctx, { url: src, title: src.split(/[?#]/)[0]!.split('/').pop() || src }) : ''
+    }
+    let src = ctx.safeUrl(typeof a.src === 'string' ? toEmbedUrl(a.src) : null, 'frame')
     if (!src) return ''
-    const height = Math.round(clamp(node.attrs?.height, 50, 2000, 400))
-    return `<div class="me-media"${ctx.blockAttrs(node)}><div class="me-embed"><iframe class="me-embed-frame"${attr('src', src)} height="${height}"`
-      + ' sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div></div>'
+    let height = Math.round(clamp(a.height, 50, 2000, 400))
+    if (!embedHostAllowed(src, st(ctx).embedHosts)) {
+      // another host: framed only when the app said so (`resolved`, by the block's src), the provider's height unless
+      // the block was resized
+      // the answer kept with the block wins (no lookup at all), then the app's
+      const answer = storedResolution(a) ?? (Object.hasOwn(st(ctx).embedResolved, a.src) ? st(ctx).embedResolved[a.src] : null)
+      const frame = resolvedFrame(answer)
+      const framed = frame && ctx.safeUrl(frame.src, 'frame')
+      // No answer yet: a card now, marked for `upgradeEmbeds` (the page asks later and frames it in place).
+      if (!framed) return bookmarkCard(node, ctx, { url: a.src }, answer ? '' : `${attr('data-embed-pending', a.src)}${a.height == null || Number(a.height) === 400 ? '' : ` data-embed-height="${height}"`}${width && width > 0 ? ` data-embed-width="${Math.round(width)}"` : ''}`)
+      src = framed
+      if (frame.height && (a.height == null || Number(a.height) === 400)) height = frame.height
+    }
+    return `<div class="me-media"${ctx.blockAttrs(node)}>${embedFrameHtml(src, height, style)}</div>`
+  },
+
+  bookmark: (node, ctx) => bookmarkCard(node, ctx, node.attrs ?? {}),
+
+  breadcrumb: (node, ctx) => {
+    const path = st(ctx).breadcrumb?.() ?? []
+    if (!path.length) return ''
+    const items = path.map((item, index) => {
+      const image = iconImageSrc(item.icon)
+      const icon = image ? `<img class="me-breadcrumb-icon-image"${attr('src', image)} alt="">` : escapeHtml(item.icon ?? '')
+      const label = `${item.icon ? `<span class="me-breadcrumb-icon">${icon}</span>` : ''}${escapeHtml(item.title || ctx.messages.breadcrumb.untitled)}`
+      const href = ctx.safeUrl(item.href, 'link')
+      const current = index === path.length - 1 ? ' aria-current="page"' : ''
+      return `${index ? '<span class="me-breadcrumb-sep" aria-hidden="true">/</span>' : ''}`
+        + (href ? `<a class="me-breadcrumb-item"${attr('href', href)}${current}>${label}</a>` : `<span class="me-breadcrumb-item"${current}>${label}</span>`)
+    }).join('')
+    return `<nav class="me-breadcrumb" data-type="breadcrumb"${ctx.blockAttrs(node)}>${items}</nav>`
+  },
+
+  button: (node, ctx) => {
+    const label = typeof node.attrs?.label === 'string' && node.attrs.label ? node.attrs.label : ctx.messages.button.placeholder
+    return `<div class="me-button-block" data-type="button"${ctx.blockAttrs(node)}><div class="me-button-row">`
+      + `<button type="button" class="me-btn me-button-run" disabled>${escapeHtml(label)}</button></div></div>`
   },
 
   callout: (node, ctx) => {
     const icon = typeof node.attrs?.icon === 'string' ? node.attrs.icon : '💡'
+    const image = iconImageSrc(icon)
+    const shown = image ? `<img class="me-callout-icon-image"${attr('src', image)} alt="">` : escapeHtml(icon)
     return `<div class="me-callout" data-type="callout"${attr('data-color', color(node.attrs?.color) ?? 'gray')}${ctx.blockAttrs(node)}>`
-      + `<div class="me-callout-icon-wrap"><span class="me-callout-icon">${escapeHtml(icon)}</span></div>`
+      + `<div class="me-callout-icon-wrap"><span class="me-callout-icon">${shown}</span></div>`
       + `<div class="me-callout-content">${ctx.children(node)}</div></div>`
   },
 
   details: (node, ctx) => {
     const level = node.attrs?.level ? clamp(node.attrs.level, 1, 3, 1) : null
     return `<details class="me-toggle" data-type="details"${attr('id', st(ctx).anchorOf.get(node))}${level ? ` data-level="${level}"` : ''}${node.attrs?.open ? ' open' : ''}${ctx.blockAttrs(node)}>${ctx.children(node)}</details>`
+  },
+  toggleHeading: (node, ctx) => {
+    const level = clamp(node.attrs?.level, 1, 3, 1)
+    return `<details class="me-toggle" data-type="toggleHeading"${attr('id', st(ctx).anchorOf.get(node))} data-level="${level}"${node.attrs?.open ? ' open' : ''}${ctx.blockAttrs(node)}>${ctx.children(node)}</details>`
   },
   detailsSummary: (node, ctx) => `<summary${ctx.blockAttrs(node)}><span class="me-toggle-arrow" aria-hidden="true"></span><span class="me-toggle-title">${ctx.children(node)}</span></summary>`,
   detailsContent: (node, ctx) => `<div data-type="detailsContent">${ctx.children(node)}</div>`,
@@ -184,7 +266,12 @@ export const builtinNodes: Record<string, NodeRenderer> = {
   tableHeader: (node, ctx) => cell('th', node, ctx),
   tableCell: (node, ctx) => cell('td', node, ctx),
 
-  columns: (node, ctx) => `<div class="me-columns" data-type="columns" style="--cols:${node.content?.length ?? 2}"${ctx.blockAttrs(node)}>${ctx.children(node)}</div>`,
+  columns: (node, ctx) => {
+    const tracks = columnTracks((node.content ?? []).map(c => c.attrs?.widthRatio))
+    // Numbers and `minmax(0, â€¦fr)` only: safe in the style attribute.
+    const style = `--cols:${node.content?.length ?? 2}${tracks ? `;--me-cols-template:${tracks}` : ''}`
+    return `<div class="me-columns" data-type="columns" style="${style}"${ctx.blockAttrs(node)}>${ctx.children(node)}</div>`
+  },
   column: (node, ctx) => `<div class="me-column" data-type="column">${ctx.children(node)}</div>`,
 
   tableOfContents: (node, ctx) => {
@@ -239,8 +326,15 @@ export const builtinNodes: Record<string, NodeRenderer> = {
     const label = String(a.label ?? a.id ?? '')
     const target = ctx.options.mentionHref ? ctx.options.mentionHref({ id: String(a.id ?? ''), label: a.label, kind, href: a.href }) : a.href
     const href = ctx.safeUrl(target, 'link')
+    // A page's icon from `resolveLink` (an image, else an emoji), else the default page icon.
+    const pageIcon = kind === 'page' && a.id && ctx.options.resolveLink ? ctx.options.resolveLink(String(a.id))?.icon : null
+    const pageImage = iconImageSrc(pageIcon)
     const lead = kind === 'page'
-      ? ctx.icon('fileText').replace('class="lucide"', 'class="lucide me-mention-icon"')
+      ? pageImage
+        ? `<img class="me-mention-icon me-mention-icon-image"${attr('src', pageImage)} alt="" loading="lazy">`
+        : pageIcon
+          ? `<span class="me-mention-icon me-mention-emoji" aria-hidden="true">${escapeHtml(pageIcon)}</span>`
+          : ctx.icon('fileText').replace('class="lucide"', 'class="lucide me-mention-icon"')
       : (() => {
           const avatar = ctx.safeUrl(a.avatar, 'media')
           return avatar ? `<img class="me-mention-avatar"${attr('src', avatar)} alt="" loading="lazy">` : ''

@@ -30,7 +30,7 @@ export function baseTokensCss(): string {
   const tints = PALETTE_NAMES.map(name => [
     `:where(.me-scope) [data-text-color="${name}"]{color:var(--me-palette-${name}-text);}`,
     `:where(.me-scope) [data-bg-color="${name}"]{background-color:var(--me-palette-${name}-bg);}`,
-    `:where(.me-scope) [data-color="${name}"]{--me-tint-text:var(--me-palette-${name}-text);--me-tint-bg:var(--me-palette-${name}-bg);}`,
+    `:where(.me-scope) [data-color="${name}"]{--me-tint-text:var(--me-palette-${name}-text);--me-tint-bg:var(--me-palette-${name}-bg);--me-tint-tag-text:var(--me-palette-${name}-tag-text);--me-tint-tag-bg:var(--me-palette-${name}-tag-bg);}`,
   ].join('\n')).join('\n')
 
   return [

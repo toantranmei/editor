@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * Board view: a column per group (`group_by`, select / status / person / checkbox), cards loaded per column in
- * windows. Dragging a card to another column writes the new group value with `setCell`; inside a column it calls
- * `moveRow`. "+ Add group" creates a new option.
+ * Board view: a column per group (`group_by`, select / status / person / checkbox, or a formula's values), cards
+ * loaded per column in windows. Dragging a card to another column writes the new group value with `setCell` (not
+ * for a formula); inside a column it calls `moveRow`. "+ Add group" creates a new option.
  */
 import { ChevronDown, ChevronRight, CornerDownRight, Plus } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
@@ -15,7 +15,7 @@ import { useSubItems } from '../sub-items'
 import { fmt } from '../messages'
 import type { Row } from '../types'
 import { useRowStore } from '../use-rows'
-import { cellValue, isEmptyValue, isReadOnly, pageIcon } from '../util'
+import { cellValue, isEmptyValue, isReadOnly } from '../util'
 import { newOption, optionById } from '../values'
 
 defineProps<{ full?: boolean }>()
@@ -121,7 +121,8 @@ function newCard(seg: number, e?: MouseEvent) {
   const key = segments.value[seg]?.key
   const values: Record<string, unknown> = {}
   const v = valueFor(key)
-  if (p && v !== undefined && v !== null) values[p.id] = v
+  // A computed group (a formula) takes no value: the card lands where its formula puts it.
+  if (p && !isReadOnly(p.type) && v !== undefined && v !== null) values[p.id] = v
   const id = db.createRow({ values })
   db.openRow(id, e)
 }
@@ -147,7 +148,7 @@ const loadMore = (key: string | null | undefined) => (limits.value = { ...limits
 </script>
 
 <template>
-  <div class="me-db-scroll me-db-board" :class="{ 'is-full': full, 'is-fit': !!config.fit_image }" :data-size="cardSize">
+  <div class="me-db-scroll me-db-board" :class="{ 'is-full': full, 'is-flow': !full, 'is-fit': !!config.fit_image }" :data-size="cardSize">
     <div v-if="!groupProp" class="me-db-empty">{{ m.groupBy }}</div>
     <div
       v-for="(s, i) in segments"
@@ -182,7 +183,7 @@ const loadMore = (key: string | null | undefined) => (limits.value = { ...limits
         >
           <CardCover v-if="coverOf(row)" :cover="coverOf(row)!" />
           <span v-if="!sub.nested.value && sub.parentTitle(row)" class="me-db-parent-label" :title="m.parentItem"><CornerDownRight />{{ sub.parentTitle(row) }}</span>
-          <span class="me-db-card-title"><RowIcon v-if="pageIcon(db.view.value, row)" :icon="pageIcon(db.view.value, row)!" />{{ titleOf(row) }}</span>
+          <span class="me-db-card-title"><RowIcon v-if="db.rowIcon(row)" :icon="db.rowIcon(row)!" />{{ titleOf(row) }}</span>
           <span v-if="shown.length" class="me-db-card-props" :class="{ 'is-compact': compact }">
             <template v-for="p in shown" :key="p!.id">
               <CellValue v-if="p!.type === 'button' || !isEmptyValue(cellValue(row, p!))" :prop="p!" :value="cellValue(row, p!)" :row="row" compact />
@@ -195,13 +196,13 @@ const loadMore = (key: string | null | undefined) => (limits.value = { ...limits
           </button>
           <template v-if="openSubs.has(row.id)">
             <button v-for="c in subsOf(row)" :key="c.id" type="button" class="me-db-card-sub" :data-sub-row-id="c.id" @click="db.openRow(c.id, $event)">
-              <RowIcon v-if="pageIcon(db.view.value, c)" :icon="pageIcon(db.view.value, c)!" /><span class="me-db-card-sub-title">{{ titleOf(c) }}</span>
+              <RowIcon v-if="db.rowIcon(c)" :icon="db.rowIcon(c)!" /><span class="me-db-card-sub-title">{{ titleOf(c) }}</span>
             </button>
           </template>
         </div>
         </template>
         <button v-if="s.count > limitOf(s.key)" type="button" class="me-db-text-button" @click="loadMore(s.key)">{{ m.loadMore }}</button>
-        <button v-if="db.canEditContent.value" type="button" class="me-db-new-row is-card" @click="newCard(i, $event)"><Plus />{{ m.newRow }}</button>
+        <button v-if="db.canEditContent.value" type="button" class="me-db-new-row is-card" :class="{ 'is-empty': !s.count }" data-new-card @click="newCard(i, $event)"><Plus />{{ m.newPage }}</button>
       </div>
     </div>
     <div v-if="canAddGroup" class="me-db-column is-add">

@@ -113,8 +113,7 @@ export class RowStore {
 
   private orderGroups(groups: Group[]): Segment[] {
     const { hideEmpty, order, sort, hidden } = this.opts.grouping ?? {}
-    let list = groups.map(g => ({ key: g.key, label: g.label, count: g.count }))
-    if (hideEmpty) list = list.filter(g => g.count > 0)
+    let list = groups.filter(g => !hideEmpty || (g.total ?? g.count) > 0).map(g => ({ key: g.key, label: g.label, count: g.count }))
     if (hidden?.length) list = list.filter(g => !hidden.includes(g.key ?? ''))
     if (sort) {
       const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })

@@ -1,5 +1,4 @@
 import { Code, Columns2, Columns3, Columns4, Heading1, Heading2, Heading3, Lightbulb, ListCollapse, Table } from '@lucide/vue'
-import type { ChainedCommands } from '@tiptap/core'
 import { type BlockType, isNode } from '../block-items'
 import { defineBlock } from '../define-block'
 import { Callout } from '../extensions/callout'
@@ -7,6 +6,7 @@ import { CodeBlock } from '../extensions/code-block'
 import { Column, Columns } from '../extensions/columns'
 import { tableExtensions } from '../extensions/table'
 import { toggleExtensions } from '../extensions/toggle'
+import { toggleHeadingExtensions } from '../extensions/toggleHeading'
 
 export const codeBlock = defineBlock({
   name: 'codeBlock',
@@ -54,33 +54,24 @@ export const toggle = defineBlock({
   }],
 })
 
-/** Sets `level` on the toggle that holds the selection (after setDetails). */
-const setToggleLevel = (level: number) => (c: ChainedCommands) => c.command(({ tr }) => {
-  const { $from } = tr.selection
-  for (let d = $from.depth; d > 0; d--) {
-    if ($from.node(d).type.name === 'details') {
-      tr.setNodeMarkup($from.before(d), undefined, { ...$from.node(d).attrs, level })
-      return true
-    }
-  }
-  return false
-})
-
 const TOGGLE_HEADING_ICONS = { 1: Heading1, 2: Heading2, 3: Heading3 } as const
 
-/** Notion's toggle headings: a heading whose content folds under it. */
+/**
+ * Notion's toggle headings (`toggleHeading`): a heading whose content folds under it. Toggles with a `level` (how
+ * documents stored them before) still count as the same entry.
+ */
 export const toggleHeading = defineBlock({
   name: 'toggleHeading',
-  nodes: ['details'],
-  extensions: () => toggleExtensions,
+  nodes: ['toggleHeading'],
+  extensions: () => toggleHeadingExtensions,
   items: () => ([1, 2, 3] as const).map((level): BlockType => ({
     id: `toggleHeading${level}`,
     icon: TOGGLE_HEADING_ICONS[level],
     group: 'advanced',
     keywords: ['toggle heading', `toggle h${level}`, 'tieu de thu gon', 'collapse', '折叠标题'],
-    insert: c => setToggleLevel(level)(c.setDetails()),
-    turnInto: c => setToggleLevel(level)(c.setDetails()),
-    matches: n => n.type.name === 'details' && n.attrs.level === level,
+    insert: c => c.setToggleHeading(level),
+    turnInto: c => c.setToggleHeading(level),
+    matches: n => (n.type.name === 'toggleHeading' || n.type.name === 'details') && n.attrs.level === level,
   })),
 })
 

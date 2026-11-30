@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 import { renderTokensStyle } from '../src/render'
+import { baseTokensCss } from '../src/theme/css'
+import { PALETTE_NAMES } from '../src/theme/tokens'
 
 const MEDIA = '@media (prefers-color-scheme: dark)'
 
@@ -83,5 +85,20 @@ describe('renderTokensStyle', () => {
       expect(css).not.toContain('--zz-a')
       expect(css).toContain('--me-ok:#000')
     })
+  })
+})
+
+describe('option tag colors', () => {
+  // Select / status options are Notion's tags: a stronger background with dark text (light mode), a saturated one with
+  // light text (dark mode), not the pale block background with colored text.
+  const css = baseTokensCss()
+  it('every palette color has its tag colors, light and dark, and [data-color] hands them on', () => {
+    for (const name of PALETTE_NAMES) {
+      expect(css).toContain(`--me-palette-${name}-tag-bg:`)
+      expect(css).toContain(`--me-palette-${name}-tag-text:`)
+      expect(css).toContain(`[data-color="${name}"]{--me-tint-text:var(--me-palette-${name}-text);--me-tint-bg:var(--me-palette-${name}-bg);--me-tint-tag-text:var(--me-palette-${name}-tag-text);--me-tint-tag-bg:var(--me-palette-${name}-tag-bg);}`)
+    }
+    expect(css).toContain('--me-tint-green-light-tag-bg:#dbeddb')
+    expect(css).toContain('--me-tint-green-dark-tag-bg:#2b593f')
   })
 })

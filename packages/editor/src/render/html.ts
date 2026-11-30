@@ -50,5 +50,16 @@ export function safeUrl(url: unknown, kind: UrlKind = 'link'): string | null {
   return null
 }
 
+/**
+ * The image an icon string stands for (callout and page icons: an emoji, or an image Notion imports keep as
+ * `/api/v1/files/<id>` or an http(s) URL), or null when the icon is text.
+ */
+export function iconImageSrc(icon: unknown): string | null {
+  if (typeof icon !== 'string') return null
+  const value = icon.trim()
+  if (!/^(https?:\/\/|\/(?![/\\]))/i.test(value)) return null
+  return safeUrl(value, 'media')
+}
+
 /** True for absolute http(s) URLs (opened in a new tab by default). */
 export const isExternal = (url: string) => /^https?:\/\//i.test(url) || url.startsWith('//')

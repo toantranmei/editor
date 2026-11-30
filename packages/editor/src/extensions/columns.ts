@@ -1,4 +1,7 @@
 import { Node, mergeAttributes } from '@tiptap/core'
+import { columnTracks } from './column-tracks'
+
+export { columnTracks }
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -12,6 +15,20 @@ export const Column = Node.create({
   name: 'column',
   content: 'block+',
   isolating: true,
+
+  addAttributes() {
+    return {
+      /** Share of the row's width (Notion's `width_ratio`); null: an equal share. */
+      widthRatio: {
+        default: null,
+        parseHTML: (el: HTMLElement) => {
+          const v = Number.parseFloat(el.getAttribute('data-width-ratio') ?? '')
+          return Number.isFinite(v) && v > 0 ? v : null
+        },
+        renderHTML: (attrs: Record<string, any>) => (typeof attrs.widthRatio === 'number' ? { 'data-width-ratio': String(attrs.widthRatio) } : {}),
+      },
+    }
+  },
 
   parseHTML() {
     return [{ tag: 'div[data-type="column"]' }]
@@ -34,10 +51,13 @@ export const Columns = Node.create({
   },
 
   renderHTML({ HTMLAttributes, node }) {
+    const ratios: unknown[] = []
+    node.forEach(child => ratios.push(child.attrs.widthRatio))
+    const tracks = columnTracks(ratios)
     return ['div', mergeAttributes(HTMLAttributes, {
       'data-type': 'columns',
       class: 'me-columns',
-      style: `--cols:${node.childCount}`,
+      style: `--cols:${node.childCount}${tracks ? `;--me-cols-template:${tracks}` : ''}`,
     }), 0]
   },
 

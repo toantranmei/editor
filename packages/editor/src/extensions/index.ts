@@ -6,6 +6,7 @@ import { BlockDrop } from './block-drop'
 import { BlockId } from './block-id'
 import { BlockSelection } from './block-selection'
 import { FileDrop } from './file-drop'
+import { InitialCaret } from './initial-caret'
 import { MarkdownPaste } from './markdown-paste'
 import { Placeholder } from './placeholder'
 import { BgColor, BlockColor, TextColor } from './color-marks'
@@ -45,10 +46,13 @@ export function createExtensions({ blocks, undoRedo = true, ...config }: MeiExte
       link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
     }),
     Placeholder.configure({
-      placeholder: ({ editor, node }) => {
+      placeholder: ({ editor, node, pos }) => {
         const m = editor.storage.meiConfig.messages
         if (node.type.name === 'heading') return m.headingPlaceholder(node.attrs.level)
-        if (node.type.name === 'detailsSummary') return m.togglePlaceholder
+        if (node.type.name === 'detailsSummary') {
+          const parent = editor.state.doc.resolve(pos).parent
+          return parent.type.name === 'toggleHeading' ? m.headingPlaceholder(parent.attrs.level) : m.togglePlaceholder
+        }
         return m.placeholder
       },
     }),
@@ -61,6 +65,7 @@ export function createExtensions({ blocks, undoRedo = true, ...config }: MeiExte
     MarkdownPaste,
     BlockDrop,
     BlockSelection,
+    InitialCaret,
     UnknownBlock,
     UnknownInline,
     ...collectExtensions(blocks),

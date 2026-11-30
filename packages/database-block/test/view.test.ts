@@ -133,6 +133,70 @@ describe('filter builder', () => {
   })
 })
 
+describe('filter bar (Notion)', () => {
+  it('stays hidden over saved filters and sorts until the highlighted icon shows it', async () => {
+    const { source, wrapper } = await setup(200)
+    const v = source.views.value.find(x => x.id === 'v-table')!
+    source.upsertView({ ...v, config: { ...v.config, filter: { and: [{ prop: 'estimate', op: '>=', value: 3 }, { prop: 'name', op: 'is_not_empty' }] }, sorts: [{ prop: 'estimate', dir: 'asc' }] } })
+    await settle()
+    // Saved rules: highlighted icons, no chips.
+    expect(wrapper.find('[data-filterbar]').exists()).toBe(false)
+    expect(wrapper.find('[data-tool="filter"]').classes()).toContain('is-on')
+    expect(wrapper.find('[data-tool="sort"]').classes()).toContain('is-on')
+    // The filter icon shows the chips (no builder opens); again hides them; the sort icon does the same.
+    await wrapper.find('[data-tool="filter"]').trigger('click')
+    await settle()
+    expect(wrapper.findAll('[data-filterbar] [data-chip-filter]').length).toBe(2)
+    expect(wrapper.findAll('[data-filterbar] [data-chip-sort]').length).toBe(1)
+    expect(document.body.querySelector('.me-db-popover')).toBeNull()
+    expect(wrapper.find('[data-tool="filter"]').attributes('aria-expanded')).toBe('true')
+    await wrapper.find('[data-tool="filter"]').trigger('click')
+    await settle()
+    expect(wrapper.find('[data-filterbar]').exists()).toBe(false)
+    await wrapper.find('[data-tool="sort"]').trigger('click')
+    await settle()
+    expect(wrapper.find('[data-filterbar]').exists()).toBe(true)
+    // A chip opens the builder.
+    await wrapper.find('[data-chip-filter="0"]').trigger('click')
+    await settle()
+    expect(popover().querySelector('[data-add-filter]')).not.toBeNull()
+  })
+
+  it('a negated filter reads as such on its chip (Company Home: "Status: is not Alumni")', async () => {
+    const { source, wrapper } = await setup(50)
+    const v = source.views.value.find(x => x.id === 'v-table')!
+    source.upsertView({ ...v, config: { ...v.config, filter: { and: [{ prop: 'status', op: 'is_not', value: 's-done' }, { prop: 'status', op: 'is', value: 's-todo' }] } } })
+    await settle()
+    await wrapper.find('[data-tool="filter"]').trigger('click')
+    await settle()
+    const chips = wrapper.findAll('[data-chip-filter]').map(c => c.text())
+    expect(chips[0]).toBe('Status: is not Done')
+    expect(chips[1]).toBe('Status: Not started')
+  })
+
+  it('a view without rules: the icon opens the builder; the bar shows the new rule and stays once saved', async () => {
+    const { source, wrapper } = await setup(200)
+    expect(wrapper.find('[data-filterbar]').exists()).toBe(false)
+    await wrapper.find('[data-tool="filter"]').trigger('click')
+    await settle()
+    popover().querySelector<HTMLButtonElement>('[data-add-filter]')!.click()
+    await settle()
+    expect(wrapper.find('[data-filterbar] [data-chip-filter="0"]').exists()).toBe(true)
+    await wrapper.find('[data-draft-save]').trigger('click')
+    await settle()
+    expect(source.views.value.find(v => v.id === 'v-table')!.config.filter).toBeTruthy()
+    expect(wrapper.find('[data-filterbar] [data-chip-filter="0"]').exists()).toBe(true)
+    // Rules saved elsewhere (another viewer, a sync) do not open a hidden bar.
+    await wrapper.find('[data-tool="filter"]').trigger('click')
+    await settle()
+    expect(wrapper.find('[data-filterbar]').exists()).toBe(false)
+    const v = source.views.value.find(x => x.id === 'v-table')!
+    source.upsertView({ ...v, config: { ...v.config, sorts: [{ prop: 'estimate', dir: 'desc' }] } })
+    await settle()
+    expect(wrapper.find('[data-filterbar]').exists()).toBe(false)
+  })
+})
+
 describe('cell editing and keyboard', () => {
   async function select(wrapper: VueWrapper, row: number, colId: string) {
     const grid = wrapper.find('[role="grid"]').element as HTMLElement
@@ -526,7 +590,7 @@ describe('button property', () => {
       position: 'a05',
       config: { label: 'Mark done', actions: [
         { id: 'a1', type: 'show_confirm', message: 'Finish it?' },
-        { id: 'a2', type: 'set_values', values: [{ prop: 'status', value: 's-done' }, { prop: 'due', dynamic: 'today' }, { prop: 'owner', dynamic: 'me' }] },
+        { id: 'a2', type: 'set_props', values: [{ prop: 'status', value: 's-done' }, { prop: 'due', dynamic: 'today' }, { prop: 'owner', dynamic: 'me' }] },
       ] },
     })
     await settle()
@@ -568,7 +632,7 @@ describe('button property', () => {
     label.dispatchEvent(new Event('input'))
     await settle()
     const add = () => popover().querySelector<HTMLSelectElement>('[data-action-add]')!
-    add().value = 'set_values'
+    add().value = 'set_props'
     add().dispatchEvent(new Event('change'))
     await settle()
     popover().querySelector<HTMLElement>('[data-action-add-value]')!.click()
@@ -583,10 +647,61 @@ describe('button property', () => {
     popover().querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'))
     await settle()
     const added = source.props.value.at(-1)!
+    // A typed URL is stored with its scheme (the server only keeps http(s), mailto and tel).
     expect(added).toMatchObject({ type: 'button', config: { label: 'Ship', actions: [
-      { type: 'set_values', values: [{ prop: 'name', value: null }] },
-      { type: 'open_url', url: 'example.com' },
+      { type: 'set_props', values: [{ prop: 'name', value: null }] },
+      { type: 'open_url', url: 'https://example.com' },
     ] } })
+  })
+
+  it('does not save a typed URL the server would refuse: it is emptied, with a hint', async () => {
+    const { source, wrapper } = await setup(20)
+    await wrapper.find('.me-db-add-col').trigger('click')
+    await settle()
+    popover().querySelector<HTMLElement>('[data-type="button"]')!.click()
+    await settle()
+    await editProperty(wrapper, source, source.props.value.at(-1)!.id)
+    const add = popover().querySelector<HTMLSelectElement>('[data-action-add]')!
+    add.value = 'open_url'
+    add.dispatchEvent(new Event('change'))
+    await settle()
+    const url = () => popover().querySelector<HTMLInputElement>('[data-action-url]')!
+    url().value = 'ftp://files.example'
+    url().dispatchEvent(new Event('change'))
+    await settle()
+    expect(popover().querySelector('[data-action-url-error]')).not.toBeNull()
+    // a good one clears the hint
+    url().value = 'example.com'
+    url().dispatchEvent(new Event('change'))
+    await settle()
+    expect(popover().querySelector('[data-action-url-error]')).toBeNull()
+    url().value = 'localhost:3000/x'
+    url().dispatchEvent(new Event('change'))
+    await settle()
+    expect(popover().querySelector('[data-action-url-error]')).not.toBeNull()
+    popover().querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'))
+    await settle()
+    expect(source.props.value.at(-1)!.config!.actions).toMatchObject([{ type: 'open_url', url: '' }])
+  })
+
+  it('reads steps saved before the shared schema (set_values, add_row without a database) and saves them in it', async () => {
+    const { source, wrapper } = await setup(20)
+    source.upsertProp({ id: 'old', name: 'Old', type: 'button', position: 'a06', config: { actions: [
+      { id: 'l1', type: 'set_values', values: [{ prop: 'status', value: 's-done' }] },
+      { id: 'l2', type: 'add_row', values: [{ prop: 'name', value: 'Next' }] },
+    ] } } as never)
+    await settle()
+    const rowId = (await source.rows('v-table', { offset: 0, limit: 1 })).rows[0]!.id
+    await wrapper.find<HTMLButtonElement>('[data-row="0"] [data-button="old"]').trigger('click')
+    await settle()
+    expect(source.log.filter(l => l.method === 'setCell').map(l => l.args)).toEqual([[rowId, 'status', 's-done']])
+    expect(source.log.filter(l => l.method === 'createRow')).toHaveLength(1)
+    await editProperty(wrapper, source, 'old')
+    expect([...popover().querySelectorAll<HTMLElement>('[data-action]')].map(e => e.dataset.action)).toEqual(['set_props', 'add_row'])
+    popover().querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'))
+    await settle()
+    const saved = source.props.value.find(p => p.id === 'old')!.config!.actions!
+    expect(saved).toMatchObject([{ type: 'set_props' }, { type: 'add_row', database_id: expect.any(String) }])
   })
 })
 
@@ -598,10 +713,10 @@ describe('automations', () => {
     const automations: Automation[] = [
       // Done → check "Done" and stamp the due date; setting status again from an action must not loop.
       { id: 'a1', enabled: true, trigger: { type: 'prop_changed', prop: 'status', condition: { prop: 'status', op: 'is', value: 's-done' } }, actions: [
-        { id: 's1', type: 'set_values', values: [{ prop: 'done', value: true }, { prop: 'status', value: 's-done' }] },
+        { id: 's1', type: 'set_props', values: [{ prop: 'done', value: true }, { prop: 'status', value: 's-done' }] },
       ] },
-      { id: 'a2', enabled: true, trigger: { type: 'row_added' }, actions: [{ id: 's2', type: 'set_values', values: [{ prop: 'owner', dynamic: 'me' }] }] },
-      { id: 'a3', enabled: false, trigger: { type: 'prop_changed' }, actions: [{ id: 's3', type: 'add_row', values: [] }] },
+      { id: 'a2', enabled: true, trigger: { type: 'row_added' }, actions: [{ id: 's2', type: 'set_props', values: [{ prop: 'owner', dynamic: 'me' }] }] },
+      { id: 'a3', enabled: false, trigger: { type: 'prop_changed' }, actions: [{ id: 's3', type: 'add_row', database_id: 'db1', values: [] }] },
     ]
     source.upsertProp({ ...title, config: { ...title.config, automations } })
     await settle()
@@ -643,7 +758,7 @@ describe('automations', () => {
     change(card().querySelector<HTMLSelectElement>('[data-action-add]')!, 'add_row')
     await settle()
     // Buttons-only steps are not offered.
-    expect([...card().querySelectorAll<HTMLOptionElement>('[data-action-add] option')].map(o => o.value)).toEqual(['', 'set_values', 'add_row'])
+    expect([...card().querySelectorAll<HTMLOptionElement>('[data-action-add] option')].map(o => o.value)).toEqual(['', 'set_props', 'add_row'])
     card().querySelector<HTMLInputElement>('[data-automation-enabled]')!.click()
     await settle()
     const saved = source.props.value.find(p => p.type === 'title')!.config!.automations!
@@ -1066,5 +1181,29 @@ describe('row drag (Notion: pointer, a see-through copy, one line where it lands
     ;(handle as HTMLElement).click()
     await settle()
     expect(document.body.querySelector('.me-db-popover')).not.toBeNull()
+  })
+})
+
+describe('formula check of a property', () => {
+  it('passes the property (id and config) to validateFormula, so a host can check it as it computes', async () => {
+    const init = sampleDatabase(3, { databaseId: 'db1' })
+    const props = init.props.map(p => (p.id === 'cost' ? { ...p, config: { ...p.config, replace_literal: true } } : p))
+    const source = createMemorySource({ ...init, props })
+    const seen: unknown[][] = []
+    const check = source.validateFormula!.bind(source)
+    source.validateFormula = (expression: string, ...rest: unknown[]) => {
+      seen.push([expression, ...rest])
+      return check(expression)
+    }
+    const wrapper = mount({ render: () => h(DatabaseView, { source, databaseId: 'db1', viewId: 'v-table', locale: 'en' }) }, { attachTo: document.body })
+    await settle()
+    await editProperty(wrapper, source, 'cost')
+    await new Promise(r => setTimeout(r, 300))
+    await settle()
+    const last = seen.at(-1) as [string, { id?: string, config?: Record<string, unknown> }]
+    expect(last[0]).toBe('round(prop("Budget") / prop("Estimate"))')
+    expect(last[1]?.id).toBe('cost')
+    expect(last[1]?.config?.replace_literal).toBe(true)
+    wrapper.unmount()
   })
 })

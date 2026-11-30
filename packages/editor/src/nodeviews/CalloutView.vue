@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useEditable } from '../composables/useEditable'
 import { handleAnchorRect } from '../handle-anchor'
 import { PALETTE_NAMES } from '../theme/tokens'
+import { iconImageSrc } from '../render/html'
 import { useClickOutside } from '../composables/useClickOutside'
 
 const props = defineProps(nodeViewProps)
@@ -15,6 +16,8 @@ const pickerEl = ref<HTMLElement | null>(null)
 useClickOutside(pickerEl, open, () => (open.value = false))
 
 const m = computed(() => props.editor.storage.meiConfig.messages)
+/** An icon that is an image (Notion's uploaded icons, kept by the import as a file URL). */
+const iconImage = computed(() => iconImageSrc(props.node.attrs.icon))
 
 // Keep the icon centered on the first line of the content, whatever block it is
 // (text, heading, list, code…), measured the same way as the block handle.
@@ -43,10 +46,11 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <NodeViewWrapper ref="root" class="me-callout" :data-color="node.attrs.color">
+  <NodeViewWrapper ref="root" class="me-callout" :data-color="node.attrs.color" :data-text-color="node.attrs.blockColor || undefined">
     <div ref="pickerEl" class="me-callout-icon-wrap" contenteditable="false" :style="{ marginTop: `${iconOffset}px` }">
       <button ref="iconEl" type="button" class="me-callout-icon" :title="m.callout.change" :disabled="!editable" @click="open = !open">
-        {{ node.attrs.icon }}
+        <img v-if="iconImage" class="me-callout-icon-image" :src="iconImage" alt="">
+        <template v-else>{{ node.attrs.icon }}</template>
       </button>
       <div v-if="open" class="me-popover me-callout-picker">
         <div class="me-menu-label">
