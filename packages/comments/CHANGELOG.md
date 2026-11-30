@@ -1,5 +1,19 @@
 # @toantranmei/comments
 
+## 0.1.2
+
+### Patch Changes
+
+- Updated dependencies [50bacdb]
+- Updated dependencies [ba44ffb]
+- Updated dependencies [135c112]
+- Updated dependencies [77e4dd9]
+- Updated dependencies [0c53f08]
+- Updated dependencies [44c1fd5]
+- Updated dependencies [415d269]
+- Updated dependencies [d2e74e5]
+  - @toantranmei/editor@0.5.0
+
 ## 0.1.1
 
 ### Patch Changes
