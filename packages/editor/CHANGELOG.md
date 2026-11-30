@@ -1,5 +1,122 @@
 # @toantranmei/editor
 
+## 0.5.0
+
+### Minor Changes
+
+- ba44ffb: Embeds like Notion: `embed.configure({ resolve })` asks the app what a link of a host outside `hosts` shows
+  (`EmbedResolution`: `{ kind: 'iframe', src, height? }` when its publisher offers an embed or lets the page be framed,
+  `{ kind: 'card' }` otherwise). The block shows its bookmark card until the answer comes and is framed with the
+  answer's `src` (its height too, unless the block was resized); a link pasted into an empty embed stays an embed
+  when `resolve` is set (without it, another host still becomes a bookmark). The static renderer takes the answers as
+  the embed block's `resolved` option (by the block's `src`). `resolvedFrame()` keeps only `https://` frames and
+  heights within 50 to 2000 px.
+  
+  The embed sandbox is `allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms` (links
+  open in new tabs that work, forms submit; never `allow-top-navigation`), and the editor's frames load lazily like the
+  renderer's.
+- 135c112: Linked database blocks: a `databaseView` node may list its own views (`views`), shown as its tabs; views marked
+  `linked` stay out of the database's other blocks and its full page, and a view added from a linked block's tabs joins
+  its list. Boards can group by a formula. The static renderer follows the block's views and `show_title`. Columns keep
+  a `widthRatio` each (Notion's column widths) and lay the row out by them, in the editor and the static renderer.
+- 77e4dd9: Notion blocks: `toggleHeading` (its own node, level 1–3, folds its content; toggles with a `level` still load), web
+  `bookmark` (a link card; `bookmark.configure({ fetchMeta })` fills in title, description, image and favicon, giving up
+  after 5 s), `breadcrumb` (the page path from `breadcrumb.configure({ path, open })`) and `button` (label + actions
+  `insert_blocks`, `add_row`, `set_props`, `open_url`, `open_page`; `insert_blocks` and `open_url` run in the editor,
+  the others through `button.configure({ onAction })`). `embed` gains `kind` (`video`, `audio`, `pdf`, `iframe`),
+  `fileId` and `width`; iframes use the sandbox `allow-scripts allow-same-origin allow-popups` and show only the hosts of
+  `embed.configure({ hosts })` (default `DEFAULT_EMBED_HOSTS`: YouTube, Vimeo, Loom, Figma, Google Maps, CodePen,
+  Miro), other links become bookmark cards. The static renderer draws all of them read-only; `embedHostAllowed` and
+  `embedFrameSources` (CSP `frame-src`) come from `@toantranmei/editor/render`. Pasted `<details><summary>## …` Markdown
+  becomes a toggle heading. The toggle arrow no longer drops the block's other attributes.
+- 0c53f08: Callouts take a text color (`blockColor`, like other blocks) and a `default` color: no fill, a thin border (Notion's
+  default callout and a callout with a text color).
+  
+  Page links take block colors (`blockBg`, `blockColor`: Notion's gray page boxes), in the editor and the static
+  renderer.
+  
+  Groups may carry a `total` (rows of the whole database): "Hide empty groups" hides only the groups no row of the
+  database is in, so a board keeps the columns its filter empties (Notion's). The memory source gives every value of
+  the database as a group.
+  
+  List view like Notion's: the title takes the room on the left, the properties sit compact on the right, each in a
+  box that truncates (its text as a tooltip), on one line (token `database.listPropMaxWidth`).
+  
+  Image icons: a callout or page-link icon that is an image URL (`/api/v1/files/<id>`, http(s); `iconImageSrc`) shows
+  as the image, in the editor and the static renderer. Database views show each row page's icon before its title
+  (`Row.icon`, else `RowPreview.icon` from `source.rowPreview`): one reader per block, shared with the card previews,
+  batched for the rows on screen (`DbContext.rowIcon`, `DbContext.rowPreview`).
+- 44c1fd5: Row icons are row data: the views show `Row.icon` (returned with the rows) before each title and no longer ask
+  `source.rowPreview` for icons (`RowPreview.icon` is not read any more). `rowPreview` is asked only for what a card
+  shows of the page itself (gallery `page_cover` / `page_content`, feed posts). A duplicated row keeps its icon
+  (`createRow({ icon })`, ignored by older sources).
+  
+  The database title shows an image icon (`meta.icon_image`, Notion's uploaded icons) instead of its emoji; the static
+  renderer draws image icons of the database, of row titles and of database link rows (token
+  `database.iconImageSize`).
+  
+  Page mentions show the mentioned page's icon (an image, else an emoji, else the page glyph): the editor asks the host
+  (`mention.configure({ pageIcon })`), the static renderer reads `resolveLink(id).icon`. Breadcrumb items show an icon
+  that is an image URL as the image.
+- 415d269: The filter / sort chip bar stays hidden until asked, like Notion: a view's saved filters and sorts show as
+  highlighted toolbar icons, and a click on one shows or hides the chips (`ui.filterBar` in the database context).
+  With no rule of its kind yet the icon opens its builder; the viewer's own changes show the bar (with Reset / Save),
+  and it stays after they are saved.
+  
+  List rows keep each shown property whole and leave out those that do not fit on the line (they wrap and every line
+  past the first is clipped), instead of squeezing every property to a sliver in a narrow column.
+  
+  A filter chip says its operator unless it is the plain match: "Status: is not Alumni", "Tags: does not contain …"
+  (it read "Status: Alumni" for a negated filter).
+  
+  Select and status options are Notion's tags: a stronger background with dark text in light mode, a saturated one
+  with light text in dark mode (new palette tokens `palette.<color>.tagBg` / `tagText`, handed on by `[data-color]` as
+  `--me-tint-tag-bg` / `--me-tint-tag-text`); a status dot keeps its color. With "Color columns", cards take a lighter
+  tint of their column, and a default-colored tag stays default inside a colored column.
+  
+  Board columns, and the end of tables, lists and galleries, say "+ New page" like Notion (`m.newPage`; the toolbar
+  keeps "New"); an empty column shows it as a card-sized box.
+  
+  A table in a column of a column layout no longer bleeds out of it (it ran under the next column): the bleed stops
+  at `[data-type="column"]` (or a host's `data-me-bleed-stop`), and the table scrolls sideways inside its column.
+- d2e74e5: Gallery and board cards keep their title. A card with many properties used to squeeze its title to nothing: the
+  title was a flex item with `overflow: hidden`, so it shrank to zero inside the card's fixed height. The title now
+  never shrinks and wraps like Notion's. A gallery card is as tall as what it shows: each line of the virtualized grid
+  is measured, its cards share the tallest card's height, and the estimate is only their minimum.
+  
+  Inline gallery, list and board views lie in the page flow like Notion's, inside a column too, with no scroll box of
+  their own (`.me-db-scroll.is-flow`). Gallery and list show `load_limit` items (default 50) and then "Load more", as
+  inline tables already did. `load_limit: 0` keeps the old scroll box. The setting is in the view settings of
+  galleries and lists. Full-page views keep their scroll area.
+  
+  Relation cells show the related rows' titles from `Row.titles`, which the source returns with the rows (any
+  database). A row whose title is unknown (deleted, or out of the viewer's reach) is left out, never shown as its id.
+  `displayText` does the same. The memory source fills `titles`.
+  
+  A loading database is drawn as the layout it had last time (table lines, board columns, gallery cards, list lines,
+  `ViewSkeleton`) at its last height, instead of "Loading…". The layout and height are kept per `<databaseId>:<viewId>`
+  in `localStorage` (`layout.ts`, at most 300 entries), so a reload draws it too. `reservedHeights` keeps its
+  `get`/`set` and is now backed by it.
+  
+  A page that starts with a block that is not text (a page link, a database, an embed) no longer opens with that block
+  selected. ProseMirror's start-of-document node selection painted it with the selection highlight. Until the reader
+  touches the page, that selection becomes the first text position (`InitialCaret`, part of the default extensions).
+  
+  Embeds keep their answer with the block: `frame` = `{ url, kind: 'iframe', src, height? } | { url, kind: 'card' }`
+  (`StoredEmbed`, read with `storedResolution`). An editable block stores what `resolve` answered for a new link. A
+  block with an answer for its link shows it at once and asks nothing. The static renderer uses it before `resolved`.
+  An embed rendered with no answer at all is a card marked `data-embed-pending`. The new `upgradeEmbeds(root, known)`
+  (in `/render`) asks the app later and frames those cards in place, so a published page never waits for a third-party
+  site.
+
+### Patch Changes
+
+- 50bacdb: `button` block: an `open_url` step opens `mailto:` and `tel:` links as well as http(s), the same schemes a database
+  button opens and the server keeps (before, only http(s) opened). New export: `buttonUrl(raw)`.
+  
+  Database buttons and automations: the row an `add_row` step makes uses no row template, the default one included (as
+  Notion's "Add page" step). Before, it took the default template's cells but not its page.
+
 ## 0.4.1
 
 ### Patch Changes

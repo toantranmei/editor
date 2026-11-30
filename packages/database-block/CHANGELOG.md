@@ -1,5 +1,157 @@
 # @toantranmei/database-block
 
+## 0.4.0
+
+### Minor Changes
+
+- 75d14ae: Button properties (and automations) use the steps of the `button` block: `set_values` is now `set_props`, and an
+  `add_row` carries `database_id` (the database it adds to; the block still adds to its own). `open_url` keeps its
+  `prop` (the URL property to open) and a typed URL is saved with its scheme (`example.com` becomes
+  `https://example.com`). Steps saved the old way are read as the new ones and rewritten the next time the property is
+  saved, so a host can validate the property's config with one schema (`notes_core::schema::ButtonAction` in Notee).
+  New exports: `normalizeActions`; `newAction(type, databaseId)`. "Today" a button writes stays the user's local date.
+  
+  Every property write of the block now carries steps in that schema (`stepsForSave`, `normalizeButtonProp`): a rename or
+  copy of an older button no longer sends `set_values`, and a typed URL that can't be opened (`ftp:`, `localhost:3000`,
+  `javascript:`) is saved empty with a hint instead of being refused by the host.
+  
+  `normalizeActions` and `normalizeButtonProp` are exported, for a host that queues property writes (an offline outbox).
+- e948fe5: Formula errors and the full function catalog:
+  
+  - A source may give `formulaErrors` (`Ref<Record<propId, FormulaCellError>>`: `message`, `start`, `end`, `code`,
+    `propId`): the cells of a formula that does not compile show the error and where it is (`⚠ Unknown function 'x' (at
+    6–12)`, or `in “Other formula”` when the error is in a formula it reads) instead of an empty value.
+  - `FormulaCheck` errors may carry `end`: the formula editor highlights the part of the expression the error is about
+    (`position` … `end`) under the text area.
+  - The formula editor's catalog is the whole formula language (new `formula-catalog` module, also exported as
+    `@toantranmei/database-block/formula-catalog` and from the root: `FORMULA_FUNCTIONS`, `FORMULA_GROUPS`,
+    `suggestFormulaFunctions`): syntax (`? :`, `[ ]`, `current`, `index`), lists and lambdas, text (regex, padding,
+    styles, links, number formats), math, dates (`parseDate`, `fromTimestamp`, `timestamp`, `weekday`, `date`,
+    `quarters`, Moment `formatDate` tokens), logic and people (`name`, `email`), each with a one-line signature and an
+    example; group names in vi / en / zh. Typing a name suggests the functions it starts (a click completes the word).
+  - A formula with `config.replace_literal` (a host's older formula whose `replace` / `replaceAll` patterns are plain
+    text) shows a note in the property editor with "Use regex", which sets `replace_literal: false` and checks again.
+  - `FormulaCheck` errors may carry `propId` (the error is in another formula this one reads): the editor names it
+    instead of marking the expression. Suggestions read words with any letters (`việc`) and stay off inside a text
+    literal.
+- c479fd2: Formula cells draw styled text: a row may carry `styled` (`Row.styled[propId]`, type `StyledText`: `text`, `b`, `i`,
+  `u`, `s`, `c`, palette `color` / `background`, `link`), what Notion's `style()`, `unstyle()` and `link()` give. The
+  cell shows the text with its styles and colors; a link opens only when it is an `http(s):` or `mailto:` URL (anything
+  else is shown as text). `computed[propId]` stays the plain text, which sorting, filtering, copying and the static HTML
+  render keep using. Feed cards now pass the row to their cells too.
+  
+  `validateFormula(expression, prop?)` now also receives the property being edited (`{ id, config }`, config as edited
+  so far), so a host can check a formula the way it computes it (e.g. a host flag in its config).
+- 135c112: Linked database blocks: a `databaseView` node may list its own views (`views`), shown as its tabs; views marked
+  `linked` stay out of the database's other blocks and its full page, and a view added from a linked block's tabs joins
+  its list. Boards can group by a formula. The static renderer follows the block's views and `show_title`. Columns keep
+  a `widthRatio` each (Notion's column widths) and lay the row out by them, in the editor and the static renderer.
+- 0c53f08: Callouts take a text color (`blockColor`, like other blocks) and a `default` color: no fill, a thin border (Notion's
+  default callout and a callout with a text color).
+  
+  Page links take block colors (`blockBg`, `blockColor`: Notion's gray page boxes), in the editor and the static
+  renderer.
+  
+  Groups may carry a `total` (rows of the whole database): "Hide empty groups" hides only the groups no row of the
+  database is in, so a board keeps the columns its filter empties (Notion's). The memory source gives every value of
+  the database as a group.
+  
+  List view like Notion's: the title takes the room on the left, the properties sit compact on the right, each in a
+  box that truncates (its text as a tooltip), on one line (token `database.listPropMaxWidth`).
+  
+  Image icons: a callout or page-link icon that is an image URL (`/api/v1/files/<id>`, http(s); `iconImageSrc`) shows
+  as the image, in the editor and the static renderer. Database views show each row page's icon before its title
+  (`Row.icon`, else `RowPreview.icon` from `source.rowPreview`): one reader per block, shared with the card previews,
+  batched for the rows on screen (`DbContext.rowIcon`, `DbContext.rowPreview`).
+- 44c1fd5: Row icons are row data: the views show `Row.icon` (returned with the rows) before each title and no longer ask
+  `source.rowPreview` for icons (`RowPreview.icon` is not read any more). `rowPreview` is asked only for what a card
+  shows of the page itself (gallery `page_cover` / `page_content`, feed posts). A duplicated row keeps its icon
+  (`createRow({ icon })`, ignored by older sources).
+  
+  The database title shows an image icon (`meta.icon_image`, Notion's uploaded icons) instead of its emoji; the static
+  renderer draws image icons of the database, of row titles and of database link rows (token
+  `database.iconImageSize`).
+  
+  Page mentions show the mentioned page's icon (an image, else an emoji, else the page glyph): the editor asks the host
+  (`mention.configure({ pageIcon })`), the static renderer reads `resolveLink(id).icon`. Breadcrumb items show an icon
+  that is an image URL as the image.
+- 415d269: The filter / sort chip bar stays hidden until asked, like Notion: a view's saved filters and sorts show as
+  highlighted toolbar icons, and a click on one shows or hides the chips (`ui.filterBar` in the database context).
+  With no rule of its kind yet the icon opens its builder; the viewer's own changes show the bar (with Reset / Save),
+  and it stays after they are saved.
+  
+  List rows keep each shown property whole and leave out those that do not fit on the line (they wrap and every line
+  past the first is clipped), instead of squeezing every property to a sliver in a narrow column.
+  
+  A filter chip says its operator unless it is the plain match: "Status: is not Alumni", "Tags: does not contain …"
+  (it read "Status: Alumni" for a negated filter).
+  
+  Select and status options are Notion's tags: a stronger background with dark text in light mode, a saturated one
+  with light text in dark mode (new palette tokens `palette.<color>.tagBg` / `tagText`, handed on by `[data-color]` as
+  `--me-tint-tag-bg` / `--me-tint-tag-text`); a status dot keeps its color. With "Color columns", cards take a lighter
+  tint of their column, and a default-colored tag stays default inside a colored column.
+  
+  Board columns, and the end of tables, lists and galleries, say "+ New page" like Notion (`m.newPage`; the toolbar
+  keeps "New"); an empty column shows it as a card-sized box.
+  
+  A table in a column of a column layout no longer bleeds out of it (it ran under the next column): the bleed stops
+  at `[data-type="column"]` (or a host's `data-me-bleed-stop`), and the table scrolls sideways inside its column.
+- d2e74e5: Gallery and board cards keep their title. A card with many properties used to squeeze its title to nothing: the
+  title was a flex item with `overflow: hidden`, so it shrank to zero inside the card's fixed height. The title now
+  never shrinks and wraps like Notion's. A gallery card is as tall as what it shows: each line of the virtualized grid
+  is measured, its cards share the tallest card's height, and the estimate is only their minimum.
+  
+  Inline gallery, list and board views lie in the page flow like Notion's, inside a column too, with no scroll box of
+  their own (`.me-db-scroll.is-flow`). Gallery and list show `load_limit` items (default 50) and then "Load more", as
+  inline tables already did. `load_limit: 0` keeps the old scroll box. The setting is in the view settings of
+  galleries and lists. Full-page views keep their scroll area.
+  
+  Relation cells show the related rows' titles from `Row.titles`, which the source returns with the rows (any
+  database). A row whose title is unknown (deleted, or out of the viewer's reach) is left out, never shown as its id.
+  `displayText` does the same. The memory source fills `titles`.
+  
+  A loading database is drawn as the layout it had last time (table lines, board columns, gallery cards, list lines,
+  `ViewSkeleton`) at its last height, instead of "Loading…". The layout and height are kept per `<databaseId>:<viewId>`
+  in `localStorage` (`layout.ts`, at most 300 entries), so a reload draws it too. `reservedHeights` keeps its
+  `get`/`set` and is now backed by it.
+  
+  A page that starts with a block that is not text (a page link, a database, an embed) no longer opens with that block
+  selected. ProseMirror's start-of-document node selection painted it with the selection highlight. Until the reader
+  touches the page, that selection becomes the first text position (`InitialCaret`, part of the default extensions).
+  
+  Embeds keep their answer with the block: `frame` = `{ url, kind: 'iframe', src, height? } | { url, kind: 'card' }`
+  (`StoredEmbed`, read with `storedResolution`). An editable block stores what `resolve` answered for a new link. A
+  block with an answer for its link shows it at once and asks nothing. The static renderer uses it before `resolved`.
+  An embed rendered with no answer at all is a card marked `data-embed-pending`. The new `upgradeEmbeds(root, known)`
+  (in `/render`) asks the app later and frames those cards in place, so a published page never waits for a third-party
+  site.
+- 8bb06c6: Row templates as their own records: a source with `rowTemplates` (a `Ref<RowTemplate[]>`, ordered by the new
+  `position`) plus `upsertRowTemplate` / `deleteRowTemplate` keeps each template separately (last-write-wins each,
+  instead of the whole list in the title property's `config.templates`). With it, a template's page content is the page
+  with the template's id: "New ▾ → template" and the default template call `copyRowBody(template.id, row)`, and the
+  row menu's "Save as template" (`db.saveRowAsTemplate(rowId, name, values)`) copies the row's page into the new template
+  with `copyRowBody(row, template.id)`. Templates still change while the database is locked (they need "edit"). A new
+  row keeps only the template cells of live, writable properties. Sources without `rowTemplates` work as before;
+  `createMemorySource({ rowTemplates })` gives the in-memory source the new behaviour.
+
+### Patch Changes
+
+- 50bacdb: `button` block: an `open_url` step opens `mailto:` and `tel:` links as well as http(s), the same schemes a database
+  button opens and the server keeps (before, only http(s) opened). New export: `buttonUrl(raw)`.
+  
+  Database buttons and automations: the row an `add_row` step makes uses no row template, the default one included (as
+  Notion's "Add page" step). Before, it took the default template's cells but not its page.
+- Updated dependencies [50bacdb]
+- Updated dependencies [ba44ffb]
+- Updated dependencies [135c112]
+- Updated dependencies [77e4dd9]
+- Updated dependencies [0c53f08]
+- Updated dependencies [44c1fd5]
+- Updated dependencies [415d269]
+- Updated dependencies [d2e74e5]
+  - @toantranmei/editor@0.5.0
+  - @toantranmei/chart-block@0.1.2
+
 ## 0.3.2
 
 ### Patch Changes
