@@ -159,6 +159,9 @@ describe('rendering', () => {
     await wrapper.find('a').trigger('click', { metaKey: true })
     expect(a.open).not.toHaveBeenCalled()
 
+    // a reader who selects the link has touched the page (until then InitialCaret moves a start-of-document node
+    // selection to the first text position)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))
     editor.commands.setNodeSelection(0)
     expect(editor.state.selection).toBeInstanceOf(NodeSelection)
     const enter = new KeyboardEvent('keydown', { key: 'Enter' })
